@@ -156,3 +156,30 @@ test("privacy page explains how to verify", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Privacy");
   await expect(page.getByText("switch off Wi-Fi")).toBeVisible();
 });
+
+test("reads legacy .xls and HTML saved as .xls", async ({ page }) => {
+  const errors = trackErrors(page);
+  await page.goto("/app/?preset=missing-rows");
+  await page.getByTestId("input-a").setInputFiles(join(import.meta.dirname, "..", "src", "lib", "io", "__tests__", "fixtures", "workbook.xls"));
+  await expect(page.getByTestId("format-a")).toHaveText("Read as Excel 97–2003 workbook (.xls)");
+  // The largest visible sheet is chosen; the hidden sheet is labelled.
+  await expect(page.getByTestId("drop-a").getByLabel("Sheet")).toHaveValue("Long");
+  await expect(page.getByTestId("drop-a").getByRole("option", { name: "Hidden (hidden)" })).toHaveCount(1);
+  const rows = Array.from({ length: 30 }, (_, i) => `<tr><td>R${String(i * 3).padStart(5, "0")}</td><td>${i}</td></tr>`).join("");
+  await page.getByTestId("input-b").setInputFiles({
+    name: "bank.xls",
+    mimeType: "application/vnd.ms-excel",
+    buffer: Buffer.from(`<html><body><table><tr><th>Ref</th><th>Qty</th></tr>${rows}</table></body></html>`),
+  });
+  await expect(page.getByTestId("format-b")).toHaveText("Read as HTML table saved as .xls");
+  await page.getByTestId("run").click();
+  await expect(page.getByTestId("count-matched")).toHaveText("30");
+  await expect(page.getByTestId("count-only_a")).toHaveText("971");
+  expect(errors).toEqual([]);
+});
+
+test("refuses a PDF with advice", async ({ page }) => {
+  await page.goto("/app/?preset=missing-rows");
+  await page.getByTestId("input-a").setInputFiles({ name: "statement.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7\n%...") });
+  await expect(page.getByTestId("drop-a").getByRole("alert")).toContainText("Download the statement or report as Excel or CSV");
+});

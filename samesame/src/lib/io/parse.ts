@@ -1,14 +1,35 @@
 /**
- * File parsing: CSV/TSV/TXT via Papa Parse, XLSX via read-excel-file.
- * Runs inside the Web Worker; nothing leaves the user's machine.
+ * File parsing. The format is decided from the file's content, not its name, because
+ * exports are often mislabelled (an HTML table saved as .xls, a CSV saved as .xls):
+ *
+ * - OLE2 compound file → legacy .xls (BIFF8/BIFF5), read by ./xls
+ * - zip with the OpenDocument media type → .ods, read by ./ods
+ * - any other zip → .xlsx/.xlsm, read by read-excel-file
+ * - text: HTML tables or XML Spreadsheet 2003 (./markup), otherwise CSV/TSV via Papa Parse
+ *
+ * Runs inside the Web Worker (or Node for the CLI); nothing leaves the user's machine.
  */
 import Papa from "papaparse";
 import readXlsxFile from "read-excel-file/web-worker";
 import type { Cell, Table } from "../engine/types";
+import { CfbError, isCfb } from "./cfb";
+import { readHtmlTables, readSpreadsheetMl, sniffText } from "./markup";
+import { isOdsZip, readOds } from "./ods";
+import { readXls } from "./xls";
+
+export interface ParsedSheet {
+  name: string;
+  table: Table;
+  headerRow: number;
+  /** Hidden in the workbook. Still offered, but never chosen by default. */
+  hidden?: boolean;
+}
 
 export interface ParsedWorkbook {
   fileName: string;
-  sheets: { name: string; table: Table; headerRow: number }[];
+  /** What the file really was, e.g. "Excel 97–2003 (.xls)" or "HTML table saved as .xls". */
+  format: string;
+  sheets: ParsedSheet[];
 }
 
 export class UnsupportedFileError extends Error {}
@@ -86,41 +107,102 @@ export function rowsToTable(name: string, raw: Cell[][]): { table: Table; header
   return { table: { name, columns, rows: body }, headerRow };
 }
 
+/** Turn raw sheets into tables, dropping sheets with no columns. */
+function toWorkbook(fileName: string, format: string, sheets: { name: string; rows: Cell[][]; hidden?: boolean }[]): ParsedWorkbook {
+  const out: ParsedWorkbook = { fileName, format, sheets: [] };
+  for (const s of sheets) {
+    if (!s.rows.length) continue;
+    const { table, headerRow } = rowsToTable(fileName, s.rows);
+    if (table.columns.length === 0) continue;
+    out.sheets.push({ name: s.name, table, headerRow, ...(s.hidden ? { hidden: true } : {}) });
+  }
+  if (out.sheets.length === 0) throw new UnsupportedFileError(`${fileName} has no data.`);
+  return out;
+}
+
 export function parseDelimited(name: string, text: string): ParsedWorkbook {
   // Guess the delimiter on non-blank lines, then parse with blank lines kept so the reported
   // header line matches the line number in the file.
   const sample = text.split(/\r?\n/).filter((l) => l.trim()).slice(0, 100).join("\n");
   const guess = Papa.parse<string[]>(sample, { delimitersToGuess: [",", "\t", ";", "|"], preview: 100 });
   const result = Papa.parse<string[]>(text.replace(/[\r\n]+$/, ""), { skipEmptyLines: false, delimiter: guess.meta.delimiter || "," });
-  if (result.data.length === 0) throw new UnsupportedFileError(`${name} looks empty.`);
-  const { table, headerRow } = rowsToTable(name, result.data as Cell[][]);
-  return { fileName: name, sheets: [{ name: "Sheet 1", table, headerRow }] };
+  if (result.data.length === 0 || (result.data.length === 1 && (result.data[0] as unknown[]).every((c) => !filled(c as Cell)))) {
+    throw new UnsupportedFileError(`${name} looks empty.`);
+  }
+  const format = guess.meta.delimiter === "\t" ? "Tab-separated text" : "CSV";
+  return toWorkbook(name, format, [{ name: "Sheet 1", rows: result.data as Cell[][] }]);
 }
 
 export async function parseXlsx(name: string, data: ArrayBuffer): Promise<ParsedWorkbook> {
-  const sheets = await readXlsxFile(data);
-  const out: ParsedWorkbook = { fileName: name, sheets: [] };
-  for (const s of sheets) {
-    const raw = (s.data as unknown as Cell[][]) ?? [];
-    if (!raw.length) continue;
-    const { table, headerRow } = rowsToTable(name, raw);
-    if (table.columns.length === 0) continue;
-    out.sheets.push({ name: s.sheet, table, headerRow });
+  let sheets: { sheet: string; data: unknown }[];
+  try {
+    sheets = await readXlsxFile(data);
+  } catch {
+    throw new UnsupportedFileError(`${name} could not be read as an Excel workbook. If it opens in Excel, save it again as .xlsx or .csv.`);
   }
-  if (out.sheets.length === 0) throw new UnsupportedFileError(`${name} has no data.`);
-  return out;
+  return toWorkbook(name, "Excel workbook (.xlsx)", sheets.map((s) => ({ name: s.sheet, rows: (s.data as Cell[][]) ?? [] })));
+}
+
+const startsWith = (bytes: Uint8Array, ascii: string) => [...ascii].every((ch, i) => bytes[i] === ch.charCodeAt(0));
+
+/** Binary content that is not a spreadsheet we can read: NUL bytes early on (UTF-16 aside). */
+function looksBinary(bytes: Uint8Array): boolean {
+  if ((bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes[0] === 0xfe && bytes[1] === 0xff)) return false;
+  const n = Math.min(bytes.length, 4096);
+  let nul = 0;
+  for (let i = 0; i < n; i++) if (bytes[i] === 0) nul++;
+  return nul > 0 && nul > n / 100;
 }
 
 export async function parseFile(name: string, data: ArrayBuffer): Promise<ParsedWorkbook> {
   const lower = name.toLowerCase();
   const bytes = new Uint8Array(data);
-  const isZip = bytes[0] === 0x50 && bytes[1] === 0x4b;
-  if (lower.endsWith(".xlsx") || lower.endsWith(".xlsm") || (isZip && !lower.endsWith(".csv"))) return parseXlsx(name, data);
-  if (lower.endsWith(".xls") || (bytes[0] === 0xd0 && bytes[1] === 0xcf)) {
-    throw new UnsupportedFileError("Old .xls files are not supported yet. Open it in Excel and save as .xlsx or .csv.");
+  if (bytes.length === 0) throw new UnsupportedFileError(`${name} is empty.`);
+  if (lower.endsWith(".numbers")) {
+    throw new UnsupportedFileError("Apple Numbers files need exporting first: in Numbers choose File → Export To → Excel or CSV.");
   }
-  if (lower.endsWith(".numbers") || lower.endsWith(".ods")) {
-    throw new UnsupportedFileError("Please export this file as .xlsx or .csv first.");
+  if (lower.endsWith(".xlsb")) {
+    throw new UnsupportedFileError("Excel binary workbooks (.xlsb) are not supported. Open it in Excel and save as .xlsx or .csv.");
   }
-  return parseDelimited(name, decodeText(bytes));
+  if (startsWith(bytes, "%PDF")) {
+    throw new UnsupportedFileError("This is a PDF. Download the statement or report as Excel or CSV instead; most banks and gateways offer both.");
+  }
+  // OLE2 signature: a legacy .xls (or a damaged one; a short or broken file must not fall through to CSV).
+  if (isCfb(bytes) || (bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0)) {
+    try {
+      return toWorkbook(name, "Excel 97–2003 workbook (.xls)", readXls(bytes));
+    } catch (e) {
+      if (e instanceof UnsupportedFileError) throw e;
+      const msg = e instanceof Error && !(e instanceof CfbError) && e.message ? e.message : "The file may be damaged.";
+      throw new UnsupportedFileError(`${name} could not be read. ${msg}`);
+    }
+  }
+  if (bytes[0] === 0x50 && bytes[1] === 0x4b) {
+    if (isOdsZip(bytes) || lower.endsWith(".ods")) {
+      try {
+        return toWorkbook(name, "OpenDocument spreadsheet (.ods)", readOds(bytes));
+      } catch (e) {
+        if (e instanceof UnsupportedFileError) throw e;
+        throw new UnsupportedFileError(`${name} could not be read. ${e instanceof Error ? e.message : ""}`.trim());
+      }
+    }
+    return parseXlsx(name, data);
+  }
+  if (looksBinary(bytes)) throw new UnsupportedFileError(`${name} does not look like a spreadsheet. Use CSV, TSV, Excel (.xlsx or .xls) or OpenDocument (.ods).`);
+  const text = decodeText(bytes);
+  const mislabelled = lower.endsWith(".xls") || lower.endsWith(".xlsx") ? " saved as .xls" : "";
+  switch (sniffText(text)) {
+    case "html": {
+      const sheets = readHtmlTables(text);
+      if (!sheets.length) throw new UnsupportedFileError(`${name} is a web page without a table of data.`);
+      return toWorkbook(name, `HTML table${mislabelled}`, sheets);
+    }
+    case "spreadsheetml":
+      return toWorkbook(name, `XML Spreadsheet 2003${mislabelled}`, readSpreadsheetMl(text));
+    default: {
+      const book = parseDelimited(name, text);
+      if (mislabelled) book.format += mislabelled;
+      return book;
+    }
+  }
 }

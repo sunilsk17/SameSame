@@ -34,8 +34,8 @@ describe("parsing", () => {
   it("keeps header row 0 for plain files", () => {
     expect(detectHeaderRow([["id", "name"], ["1", "x"]])).toBe(0);
   });
-  it("rejects legacy .xls with a helpful message", async () => {
-    await expect(parseFile("old.xls", new Uint8Array([0xd0, 0xcf, 0x11, 0xe0]).buffer)).rejects.toThrow(/save as \.xlsx/);
+  it("reports a damaged legacy .xls instead of reading it as text", async () => {
+    await expect(parseFile("old.xls", new Uint8Array([0xd0, 0xcf, 0x11, 0xe0]).buffer)).rejects.toThrow(/could not be read\. The file may be damaged/);
   });
   it("reads every sheet of an .xlsx workbook with typed cells", async () => {
     const buffer = await (writeXlsx as unknown as (s: unknown) => { toBuffer(): Promise<Buffer> })([
@@ -77,5 +77,15 @@ describe("export", () => {
     expect(blob.size).toBeGreaterThan(1000);
     const head = new Uint8Array(await blob.arrayBuffer()).slice(0, 2);
     expect([...head]).toEqual([0x50, 0x4b]);
+  });
+});
+
+describe("file size limits", () => {
+  it("warns about large files and refuses huge ones", async () => {
+    const { checkFileSize, formatBytes, MAX_FILE_BYTES } = await import("../limits");
+    expect(checkFileSize(1024)).toEqual({});
+    expect(checkFileSize(60 * 1024 * 1024).warning).toMatch(/Large file \(60 MB\)/);
+    expect(checkFileSize(MAX_FILE_BYTES + 1).error).toMatch(/above the 300 MB/);
+    expect(formatBytes(1536)).toBe("2 KB");
   });
 });

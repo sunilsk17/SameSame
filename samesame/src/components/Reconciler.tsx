@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PRESETS, PRESET_ORDER } from "@/lib/engine/presets";
 import type { MatchConfig, MatchResult, PresetId, Side } from "@/lib/engine/types";
 import { exportWorkbook, type Decision } from "@/lib/io/export";
+import { checkFileSize } from "@/lib/io/limits";
 import { deleteRecipe, loadRecipes, missingColumns, saveRecipe, type Recipe } from "@/lib/recipes";
 import { SAMPLES } from "@/lib/samples";
 import { BASE_PATH } from "@/lib/site";
@@ -27,6 +28,7 @@ export function Reconciler({ initialPreset = "payments-invoices", lockPreset = f
   const [files, setFiles] = useState<Partial<Record<Side, LoadedFile>>>({});
   const [busy, setBusy] = useState<Busy>({});
   const [fileError, setFileError] = useState<Partial<Record<Side, string>>>({});
+  const [fileWarning, setFileWarning] = useState<Partial<Record<Side, string>>>({});
   const [config, setConfig] = useState<MatchConfig | null>(null);
   const [result, setResult] = useState<MatchResult | null>(null);
   const [running, setRunning] = useState(false);
@@ -78,6 +80,12 @@ export function Reconciler({ initialPreset = "payments-invoices", lockPreset = f
 
   async function loadFile(side: Side, file: File, sheet?: string) {
     if (!client.current) return;
+    const size = checkFileSize(file.size);
+    setFileWarning((f) => ({ ...f, [side]: size.warning }));
+    if (size.error) {
+      setFileError((f) => ({ ...f, [side]: size.error }));
+      return;
+    }
     setBusy((b) => ({ ...b, [side]: true }));
     setFileError((f) => ({ ...f, [side]: undefined }));
     try {
@@ -256,6 +264,7 @@ export function Reconciler({ initialPreset = "payments-invoices", lockPreset = f
               file={files[side]}
               busy={!!busy[side]}
               error={fileError[side]}
+              warning={fileWarning[side]}
               onFile={(f) => loadFile(side, f)}
               onSheet={(s) => selectSheet(side, s)}
               onClear={() => clearFile(side)}

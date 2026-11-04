@@ -17,7 +17,9 @@ function describe(side: Side): LoadedFile {
   return {
     side,
     fileName: entry.book.fileName,
+    format: entry.book.format,
     sheets: entry.book.sheets.map((x) => x.name),
+    hiddenSheets: entry.book.sheets.filter((x) => x.hidden).map((x) => x.name),
     sheet: s.name,
     headerRow: s.headerRow,
     table: s.table,
@@ -38,9 +40,10 @@ async function handle(req: Request): Promise<unknown> {
       let sheet = 0;
       if (req.sheet) sheet = Math.max(0, book.sheets.findIndex((s) => s.name === req.sheet));
       else {
-        // Default to the sheet with the most rows.
-        book.sheets.forEach((s, i) => {
-          if (s.table.rows.length > book.sheets[sheet].table.rows.length) sheet = i;
+        // Default to the visible sheet with the most rows.
+        const rank = (i: number) => (book.sheets[i].hidden ? -1 : book.sheets[i].table.rows.length);
+        book.sheets.forEach((_, i) => {
+          if (rank(i) > rank(sheet)) sheet = i;
         });
       }
       books[req.side] = { book, sheet, profile: profileTable(book.sheets[sheet].table) };

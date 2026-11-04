@@ -9,14 +9,17 @@ interface Props {
   file?: LoadedFile;
   busy: boolean;
   error?: string;
+  warning?: string;
   onFile: (f: File) => void;
   onSheet: (sheet: string) => void;
   onClear: () => void;
 }
 
-const ACCEPT = ".csv,.tsv,.txt,.xlsx,.xlsm,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const ACCEPT =
+  ".csv,.tsv,.txt,.xlsx,.xlsm,.xls,.ods,.htm,.html,.xml,text/csv,text/tab-separated-values,application/vnd.ms-excel," +
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.oasis.opendocument.spreadsheet";
 
-export function FileDrop({ side, label, file, busy, error, onFile, onSheet, onClear }: Props) {
+export function FileDrop({ side, label, file, busy, error, warning, onFile, onSheet, onClear }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
 
@@ -71,12 +74,17 @@ export function FileDrop({ side, label, file, busy, error, onFile, onSheet, onCl
             {file.table.rows.length.toLocaleString("en-US")} rows · {file.table.columns.length} columns
             {file.headerRow > 0 ? ` · header found on line ${file.headerRow + 1}` : ""}
           </div>
+          <div className="text-xs text-muted" data-testid={`format-${side}`}>
+            Read as {file.format}
+          </div>
           {file.sheets.length > 1 ? (
             <label className="flex items-center gap-2 text-xs text-muted">
               Sheet
               <Select value={file.sheet} onChange={(e) => onSheet(e.target.value)} aria-label="Sheet">
                 {file.sheets.map((s) => (
-                  <option key={s}>{s}</option>
+                  <option key={s} value={s}>
+                    {file.hiddenSheets.includes(s) ? `${s} (hidden)` : s}
+                  </option>
                 ))}
               </Select>
             </label>
@@ -100,13 +108,15 @@ export function FileDrop({ side, label, file, busy, error, onFile, onSheet, onCl
           <span>
             <span className="font-medium text-accent">Choose a file</span> or drop it here
           </span>
-          <span className="text-xs">CSV, TSV or Excel .xlsx</span>
+          <span className="text-xs">CSV, TSV, Excel (.xlsx or .xls) or .ods</span>
         </button>
       )}
       {error ? (
         <p role="alert" className="mt-2 text-sm text-b-only-a">
           {error}
         </p>
+      ) : warning ? (
+        <p className="mt-2 text-sm text-b-diff">{warning}</p>
       ) : null}
     </div>
   );

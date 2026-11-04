@@ -3,7 +3,10 @@ import type { ColumnProfile, MatchConfig, MatchResult, PresetId, Side, Table } f
 export interface LoadedFile {
   side: Side;
   fileName: string;
+  /** What the file really was, e.g. "HTML table saved as .xls". */
+  format: string;
   sheets: string[];
+  hiddenSheets: string[];
   sheet: string;
   headerRow: number;
   table: Table;
