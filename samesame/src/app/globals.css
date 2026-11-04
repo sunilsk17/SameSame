@@ -1,0 +1,99 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #f8f8f6;
+  --surface: #ffffff;
+  --surface-2: #f1f1ee;
+  --border: #e2e2dd;
+  --fg: #1a1a17;
+  --muted: #64645c;
+  --accent: #4338ca;
+  --accent-fg: #ffffff;
+  --accent-soft: #eceefe;
+  --b-matched: #15803d;
+  --b-matched-soft: #e6f4ea;
+  --b-diff: #b45309;
+  --b-diff-soft: #fcf1df;
+  --b-grouped: #1d4ed8;
+  --b-grouped-soft: #e7eeff;
+  --b-review: #7e22ce;
+  --b-review-soft: #f3e9fd;
+  --b-only-a: #be123c;
+  --b-only-a-soft: #fde9ed;
+  --b-only-b: #c2410c;
+  --b-only-b-soft: #fdeee4;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #121211;
+    --surface: #1b1b19;
+    --surface-2: #242421;
+    --border: #34342f;
+    --fg: #ededea;
+    --muted: #a3a39a;
+    --accent: #a5b4fc;
+    --accent-fg: #14142b;
+    --accent-soft: #23253f;
+    --b-matched: #4ade80;
+    --b-matched-soft: #15301f;
+    --b-diff: #fbbf24;
+    --b-diff-soft: #352a12;
+    --b-grouped: #93c5fd;
+    --b-grouped-soft: #172a47;
+    --b-review: #d8b4fe;
+    --b-review-soft: #2e1d43;
+    --b-only-a: #fb7185;
+    --b-only-a-soft: #3d1820;
+    --b-only-b: #fdba74;
+    --b-only-b-soft: #3a2316;
+    color-scheme: dark;
+  }
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--border);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-soft: var(--accent-soft);
+  --color-b-matched: var(--b-matched);
+  --color-b-matched-soft: var(--b-matched-soft);
+  --color-b-diff: var(--b-diff);
+  --color-b-diff-soft: var(--b-diff-soft);
+  --color-b-grouped: var(--b-grouped);
+  --color-b-grouped-soft: var(--b-grouped-soft);
+  --color-b-review: var(--b-review);
+  --color-b-review-soft: var(--b-review-soft);
+  --color-b-only-a: var(--b-only-a);
+  --color-b-only-a-soft: var(--b-only-a-soft);
+  --color-b-only-b: var(--b-only-b);
+  --color-b-only-b-soft: var(--b-only-b-soft);
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+html,
+body {
+  background: var(--bg);
+  color: var(--fg);
+}
+
+body {
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}

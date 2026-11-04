@@ -120,8 +120,8 @@ describe("learned fee ratio", () => {
   it("learns the 3% deduction from keyed rows and applies it to the rest", () => {
     const res = runMatch(orders, payouts, autoConfig(orders, payouts, "payouts-orders"));
     expect(res.notes[0]).toMatch(/97\.00% of Amount/);
-    // Keyed rows are clean once the fee is explained; rows without a reference stay flagged.
-    expect(res.summary).toMatchObject({ matched: 30, matched_diff: 10 });
+    // Once the fee is explained, every pair is a clean match; a missing reference is not a conflict.
+    expect(res.summary).toMatchObject({ matched: 40, matched_diff: 0 });
     const unkeyed = res.rows.find((r) => r.aRows[0] === 35)!;
     expect(unkeyed.bRows).toEqual([35]);
     expect(unkeyed.reason).toContain("after the usual 3.00% deduction");

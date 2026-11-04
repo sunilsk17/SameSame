@@ -521,7 +521,8 @@ function diffsFor(pairs: PreparedPair[], a: Table, b: Table, ra: number, rb: num
     let differs = false;
     if (A.role === "key" && B.role === "key") {
       const sameDigits = A.digits[ra].length >= 3 && A.digits[ra] === B.digits[rb];
-      differs = A.keys[ra] !== B.keys[rb] && !sameDigits && !(pp.pair.bonusOnly && (!A.keys[ra] || !B.keys[rb]));
+      // A value missing on one side is missing information, not a conflict.
+      differs = !!A.keys[ra] && !!B.keys[rb] && A.keys[ra] !== B.keys[rb] && !sameDigits;
     } else if (A.role === "amount" && B.role === "amount") {
       const x = A.cents[ra], y = B.cents[rb];
       if (Number.isNaN(x) !== Number.isNaN(y)) differs = true;

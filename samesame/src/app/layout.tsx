@@ -1,0 +1,80 @@
+import type { Metadata, Viewport } from "next";
+import Link from "next/link";
+import { Logo } from "@/components/Logo";
+import { SITE } from "@/lib/site";
+import { TASKS } from "@/lib/tasks";
+import "./globals.css";
+
+export const metadata: Metadata = {
+  title: { default: `${SITE.name}: compare and reconcile two spreadsheets privately`, template: `%s · ${SITE.name}` },
+  description: SITE.description,
+  metadataBase: SITE.url ? new URL(SITE.url) : undefined,
+  openGraph: { title: SITE.name, description: SITE.description, type: "website" },
+  icons: { icon: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='7' width='17' height='17' rx='4' fill='none' stroke='%234338ca' stroke-width='2.4'/%3E%3Crect x='12' y='8' width='17' height='17' rx='4' fill='%234338ca' fill-opacity='.2' stroke='%234338ca' stroke-width='2.4'/%3E%3C/svg%3E" },
+};
+
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f8f8f6" },
+    { media: "(prefers-color-scheme: dark)", color: "#121211" },
+  ],
+};
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="en">
+      <body className="min-h-screen flex flex-col">
+        <header className="sticky top-0 z-30 border-b border-line bg-bg/90 backdrop-blur">
+          <div className="mx-auto flex h-14 max-w-6xl items-center gap-4 px-4">
+            <Link href="/" className="flex items-center gap-2 font-semibold text-fg">
+              <Logo className="h-7 w-7 text-accent" />
+              <span className="text-lg tracking-tight">{SITE.name}</span>
+            </Link>
+            <nav className="ml-auto flex items-center gap-1 text-sm">
+              <Link href="/#use-cases" className="hidden rounded-md px-3 py-2 text-muted hover:text-fg sm:block">
+                Use cases
+              </Link>
+              <Link href="/privacy/" className="hidden rounded-md px-3 py-2 text-muted hover:text-fg sm:block">
+                Privacy
+              </Link>
+              <Link href="/app/" className="rounded-md bg-accent px-3 py-2 font-medium text-accent-fg hover:opacity-90">
+                Open the tool
+              </Link>
+            </nav>
+          </div>
+        </header>
+        <main className="flex-1">{children}</main>
+        <footer className="border-t border-line bg-surface">
+          <div className="mx-auto grid max-w-6xl gap-8 px-4 py-10 text-sm sm:grid-cols-3">
+            <div>
+              <div className="flex items-center gap-2 font-semibold">
+                <Logo className="h-6 w-6 text-accent" /> {SITE.name}
+              </div>
+              <p className="mt-2 text-muted">Private, in-browser reconciliation for messy spreadsheets. Your files are processed on your device and never uploaded.</p>
+            </div>
+            <div>
+              <div className="font-medium">Tasks</div>
+              <ul className="mt-2 space-y-1">
+                {TASKS.map((t) => (
+                  <li key={t.slug}>
+                    <Link href={`/${t.slug}/`} className="text-muted hover:text-fg">
+                      {t.nav}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div>
+              <div className="font-medium">About</div>
+              <ul className="mt-2 space-y-1">
+                <li><Link href="/app/" className="text-muted hover:text-fg">Open the tool</Link></li>
+                <li><Link href="/privacy/" className="text-muted hover:text-fg">Privacy and how to verify it</Link></li>
+                <li><Link href="/#faq" className="text-muted hover:text-fg">FAQ</Link></li>
+              </ul>
+            </div>
+          </div>
+        </footer>
+      </body>
+    </html>
+  );
+}
