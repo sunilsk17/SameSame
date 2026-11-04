@@ -3,6 +3,7 @@
  * Runs inside the Web Worker; nothing leaves the user's machine.
  */
 import Papa from "papaparse";
+import readXlsxFile from "read-excel-file/web-worker";
 import type { Cell, Table } from "../engine/types";
 
 export interface ParsedWorkbook {
@@ -86,14 +87,17 @@ export function rowsToTable(name: string, raw: Cell[][]): { table: Table; header
 }
 
 export function parseDelimited(name: string, text: string): ParsedWorkbook {
-  const result = Papa.parse<string[]>(text, { skipEmptyLines: "greedy", delimitersToGuess: [",", "\t", ";", "|"] });
+  // Guess the delimiter on non-blank lines, then parse with blank lines kept so the reported
+  // header line matches the line number in the file.
+  const sample = text.split(/\r?\n/).filter((l) => l.trim()).slice(0, 100).join("\n");
+  const guess = Papa.parse<string[]>(sample, { delimitersToGuess: [",", "\t", ";", "|"], preview: 100 });
+  const result = Papa.parse<string[]>(text.replace(/[\r\n]+$/, ""), { skipEmptyLines: false, delimiter: guess.meta.delimiter || "," });
   if (result.data.length === 0) throw new UnsupportedFileError(`${name} looks empty.`);
   const { table, headerRow } = rowsToTable(name, result.data as Cell[][]);
   return { fileName: name, sheets: [{ name: "Sheet 1", table, headerRow }] };
 }
 
 export async function parseXlsx(name: string, data: ArrayBuffer): Promise<ParsedWorkbook> {
-  const { default: readXlsxFile } = await import("read-excel-file/web-worker");
   const sheets = await readXlsxFile(data);
   const out: ParsedWorkbook = { fileName: name, sheets: [] };
   for (const s of sheets) {

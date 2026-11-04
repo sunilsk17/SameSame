@@ -1,0 +1,158 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { expect, test, type Page } from "@playwright/test";
+import readXlsx from "read-excel-file/node";
+import { TASKS } from "../src/lib/tasks";
+import { expectedSummary, SAMPLE_DIR } from "./helpers";
+
+const BUCKETS = ["matched", "matched_diff", "grouped", "review", "only_a", "only_b"] as const;
+
+async function counts(page: Page) {
+  const out: Record<string, number> = {};
+  for (const k of BUCKETS) out[k] = Number((await page.getByTestId(`count-${k}`).textContent())!.replace(/,/g, ""));
+  return out;
+}
+
+function trackErrors(page: Page) {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  return errors;
+}
+
+test("landing page runs the live demo without errors", async ({ page }) => {
+  const errors = trackErrors(page);
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Two spreadsheets in.");
+  const demo = page.getByTestId("landing-demo");
+  await expect(demo).toContainText("2 rows in A add up to 7,500.00 (exact)");
+  await expect(demo).toContainText("computed live in your browser");
+  expect(errors).toEqual([]);
+});
+
+for (const preset of ["payments-invoices", "payouts-orders", "missing-rows", "names", "versions"] as const) {
+  test(`sample run matches the engine: ${preset}`, async ({ page }) => {
+    const errors = trackErrors(page);
+    const expected = await expectedSummary(preset);
+    await page.goto(`/app/?preset=${preset}&sample=1`);
+    await page.getByTestId("run").click();
+    await expect(page.getByTestId("results-grid").or(page.getByText("Nothing here."))).toBeVisible();
+    const got = await counts(page);
+    for (const k of BUCKETS) expect(got[k], k).toBe(expected[k]);
+    expect(errors).toEqual([]);
+  });
+}
+
+test("user files never leave the browser", async ({ page }) => {
+  await page.goto("/app/?preset=missing-rows");
+  await page.waitForLoadState("networkidle");
+  const requests: string[] = [];
+  page.on("request", (r) => requests.push(`${r.method()} ${r.url()} ${r.postData() ?? ""}`));
+  const secret = "ZETA-CONFIDENTIAL-4471";
+  await page.getByTestId("input-a").setInputFiles({
+    name: "ledger.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(`Customer ID,Name\nC-1001,${secret}\nC-1002,Bravo\nC-1003,Charlie\n`),
+  });
+  await page.getByTestId("input-b").setInputFiles({
+    name: "crm.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(`customer id,full name\nc1001,${secret}\nC-1003,Charlie\nC-1009,Delta\n`),
+  });
+  await page.getByTestId("run").click();
+  await expect(page.getByTestId("count-matched")).toHaveText("2");
+  await expect(page.getByTestId("count-only_a")).toHaveText("1");
+  await expect(page.getByTestId("count-only_b")).toHaveText("1");
+  expect(requests.filter((r) => r.includes(secret))).toEqual([]);
+  expect(requests.filter((r) => !r.startsWith("GET"))).toEqual([]);
+});
+
+test("works offline once the page has loaded", async ({ page, context }) => {
+  await page.goto("/app/?preset=payments-invoices");
+  await page.waitForLoadState("networkidle");
+  await context.setOffline(true);
+  await page.getByTestId("input-a").setInputFiles(join(SAMPLE_DIR, "invoices.xlsx"));
+  await page.getByTestId("input-b").setInputFiles(join(SAMPLE_DIR, "payments.csv"));
+  await page.getByTestId("run").click();
+  await expect(page.getByTestId("results-grid")).toBeVisible();
+  const expected = await expectedSummary("payments-invoices");
+  expect((await counts(page)).grouped).toBe(expected.grouped);
+});
+
+test("skips metadata lines at the top of a bank export", async ({ page }) => {
+  await page.goto("/app/?preset=missing-rows");
+  await page.getByTestId("input-a").setInputFiles({
+    name: "bank.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from("Statement of account,,\nPeriod: April 2026,,\n\nRef No,Narration,Amount\nR-1,One,10\nR-2,Two,20\n"),
+  });
+  await expect(page.getByTestId("drop-a")).toContainText("2 rows · 3 columns · header found on line 4");
+});
+
+test("exports an Excel workbook with one tab per result", async ({ page }) => {
+  await page.goto("/app/?preset=payments-invoices&sample=1");
+  await page.getByTestId("run").click();
+  await expect(page.getByTestId("results-grid")).toBeVisible();
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByTestId("export").click()]);
+  expect(download.suggestedFilename()).toMatch(/^samesame-payments-invoices-\d{4}-\d{2}-\d{2}\.xlsx$/);
+  const path = await download.path();
+  const sheets = await readXlsx(readFileSync(path!));
+  expect(sheets.map((s) => s.sheet)).toEqual([
+    "Summary", "Matched", "Matched with differences", "Grouped", "Needs review", "Only in Invoices", "Only in Payments",
+  ]);
+  const summary = sheets[0].data.map((r) => r.join(" | ")).join("\n");
+  expect(summary).toContain("Input fingerprint (SHA-256)");
+  expect(summary).toMatch(/[0-9a-f]{64}/);
+});
+
+test("review decisions update the counts", async ({ page }) => {
+  await page.goto("/app/?preset=names&sample=1");
+  await page.getByTestId("run").click();
+  await page.getByTestId("tile-review").click();
+  const before = await counts(page);
+  test.skip(before.review === 0, "sample has nothing to review");
+  await page.getByRole("button", { name: "Accept" }).first().click();
+  const after = await counts(page);
+  expect(after.review).toBe(before.review - 1);
+  expect(after.matched + after.matched_diff).toBe(before.matched + before.matched_diff + 1);
+  await page.getByRole("button", { name: "Accept" }).first().click(); // toggle back
+  expect(await counts(page)).toEqual(before);
+});
+
+test("saved recipes are offered for matching files", async ({ page }) => {
+  await page.goto("/app/?preset=payouts-orders&sample=1");
+  await page.getByTestId("run").click();
+  await page.getByLabel("Recipe name").fill("Gateway vs shop");
+  await page.getByTestId("save-recipe").click();
+  await expect(page.getByTestId("notice")).toContainText('Saved recipe "Gateway vs shop"');
+  await page.goto("/app/?preset=payouts-orders&sample=1");
+  await expect(page.getByLabel("Apply recipe")).toContainText("Gateway vs shop");
+});
+
+test("editing column pairs changes the result", async ({ page }) => {
+  await page.goto("/app/?preset=versions&sample=1");
+  await expect(page.getByTestId("pair-row")).toHaveCount(5);
+  await page.getByRole("button", { name: /Remove pair Salary/ }).click();
+  await page.getByTestId("run").click();
+  const without = await counts(page);
+  const full = await expectedSummary("versions");
+  expect(without.matched_diff).toBeLessThan(full.matched_diff);
+});
+
+for (const t of TASKS) {
+  test(`task page works: ${t.slug}`, async ({ page }) => {
+    const errors = trackErrors(page);
+    await page.goto(`/${t.slug}/`);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(t.title);
+    await page.getByTestId("load-sample").click();
+    await page.getByTestId("run").click();
+    await expect(page.getByTestId("tile-matched")).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+}
+
+test("privacy page explains how to verify", async ({ page }) => {
+  await page.goto("/privacy/");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Privacy");
+  await expect(page.getByText("switch off Wi-Fi")).toBeVisible();
+});

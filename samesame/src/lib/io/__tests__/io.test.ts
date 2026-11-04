@@ -11,7 +11,7 @@ describe("parsing", () => {
     const csv = "Account statement,,\nPeriod: April 2026,,\n,,\nDate,Narration,Amount\n01/04/2026,NEFT ACME,1000\n02/04/2026,UPI BRIGHT,250.50\n";
     const book = await parseFile("bank.csv", enc(csv));
     const t = book.sheets[0].table;
-    expect(book.sheets[0].headerRow).toBe(2); // blank lines are dropped before detection
+    expect(book.sheets[0].headerRow).toBe(3); // 0-based: line 4 of the file
     expect(t.columns).toEqual(["Date", "Narration", "Amount"]);
     expect(t.rows).toEqual([
       ["01/04/2026", "NEFT ACME", "1000"],
