@@ -70,9 +70,9 @@ export function assignOneToOne(edges: Edge[]): Edge[] {
     if (as.length === 1 || bs.length === 1) {
       chosen.push(list.slice().sort(compareEdges)[0]);
     } else if (as.length <= EXACT_LIMIT && bs.length <= EXACT_LIMIT) {
-      chosen.push(...hungarianComponent(list, as, bs));
+      for (const e of hungarianComponent(list, as, bs)) chosen.push(e);
     } else {
-      chosen.push(...greedy(list));
+      for (const e of greedy(list)) chosen.push(e); // a component can hold every row: no spread
     }
   }
   return chosen.sort((x, y) => x.a - y.a || x.b - y.b);

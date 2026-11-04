@@ -2,14 +2,15 @@ import { assignOneToOne, type Edge } from "./assign";
 import {
   cellToString,
   formatAmount,
-  keyDigits,
-  normalizeKey,
+  keyParts,
+  keyRelation,
   normalizeText,
   parseAmount,
   parseDate,
   inferDateOrder,
   textTokens,
   toCents,
+  type KeyParts,
 } from "./normalize";
 import { bigrams, dice, textSimilarity, type PreparedText } from "./similarity";
 import { findSmallSubsetInLargePool, findSubset, MAX_POOL, type SubsetCandidate } from "./subsetSum";
@@ -33,6 +34,11 @@ export const DEFAULT_MATCH_THRESHOLD = 0.82;
 export const DEFAULT_REVIEW_THRESHOLD = 0.6;
 
 const DEFAULT_WEIGHTS: Record<ColumnRole, number> = { key: 4, amount: 3, date: 1.5, text: 2.5, compare: 0 };
+/** Key component scores: the same number written differently, and the same number under another prefix. */
+const KEY_CLOSE = 0.92;
+const KEY_WEAK = 0.6;
+/** Digit postings longer than this are too common to be evidence (e.g. a column of small numbers). */
+const DIGIT_POSTING_LIMIT = 200;
 const AMOUNT_CANDIDATES = 40;
 const AMOUNT_SCAN_LIMIT = 5000;
 const TEXT_CANDIDATES = 30;
@@ -42,7 +48,7 @@ const BRUTE_FORCE_LIMIT = 4_000_000;
 
 // ------------------------------------------------------------------ preparation
 
-interface KeyCol { role: "key"; keys: string[]; digits: string[] }
+interface KeyCol { role: "key"; keys: string[]; digits: string[]; parts: KeyParts[] }
 interface AmountCol { role: "amount"; cents: Float64Array }
 interface DateCol { role: "date"; days: Float64Array }
 interface TextCol { role: "text"; texts: PreparedText[] }
@@ -83,13 +89,14 @@ function prepareColumn(table: Table, idx: number, role: ColumnRole, pair: Column
   };
   switch (role) {
     case "key": {
-      const keys = new Array<string>(n), digits = new Array<string>(n);
+      const keys = new Array<string>(n), digits = new Array<string>(n), parts = new Array<KeyParts>(n);
       for (let r = 0; r < n; r++) {
-        const v = raw(r);
-        keys[r] = normalizeKey(v);
-        digits[r] = keyDigits(v);
+        const p = keyParts(raw(r));
+        parts[r] = p;
+        keys[r] = p.key;
+        digits[r] = p.email ? "" : p.digits;
       }
-      return { role, keys, digits };
+      return { role, keys, digits, parts };
     }
     case "amount": {
       const cents = new Float64Array(n);
@@ -215,16 +222,20 @@ function allowedCents(pp: PreparedPair, x: number, y: number): number {
 function compareComponent(pp: PreparedPair, ra: number, rb: number): Component {
   const A = pp.a, B = pp.b;
   if (A.role === "key" && B.role === "key") {
-    const ka = A.keys[ra], kb = B.keys[rb];
-    if (!ka || !kb) return { pp, score: null, detail: 0, kind: "missing" };
-    if (ka === kb) return { pp, score: 1, detail: 1, kind: "equal" };
-    const da = A.digits[ra], db = B.digits[rb];
-    if (da.length >= 3 && da === db) return { pp, score: 0.92, detail: 0.92, kind: "close" };
-    if (da.length >= 10 && db.length >= 10 && da.slice(-10) === db.slice(-10)) {
-      return { pp, score: 0.92, detail: 0.92, kind: "close" };
+    switch (keyRelation(A.parts[ra], B.parts[rb])) {
+      case "missing":
+        return { pp, score: null, detail: 0, kind: "missing" };
+      case "equal":
+        return { pp, score: 1, detail: 1, kind: "equal" };
+      case "close":
+        return { pp, score: KEY_CLOSE, detail: KEY_CLOSE, kind: "close" };
+      case "weak":
+        if (pp.pair.bonusOnly) return { pp, score: null, detail: 0, kind: "missing" };
+        return { pp, score: KEY_WEAK, detail: KEY_WEAK, kind: "close" };
+      default:
+        if (pp.pair.bonusOnly) return { pp, score: null, detail: 0, kind: "missing" };
+        return { pp, score: 0, detail: 0, kind: "different" };
     }
-    if (pp.pair.bonusOnly) return { pp, score: null, detail: 0, kind: "missing" };
-    return { pp, score: 0, detail: 0, kind: "different" };
   }
   if (A.role === "amount" && B.role === "amount") {
     const x0 = A.cents[ra], y = B.cents[rb];
@@ -273,13 +284,14 @@ function scorePair(pairs: PreparedPair[], ra: number, rb: number): Scored | null
     if (pp.pair.role === "compare") continue;
     const c = compareComponent(pp, ra, rb);
     comps.push(c);
+    // "Must agree": a value that differs, or is missing on either side, rules the pair out.
+    if (pp.required && (c.score === 0 || c.score === null)) return null;
     if (c.score === null) continue;
-    if (pp.required && c.score === 0) return null;
     wsum += pp.weight;
     ssum += pp.weight * c.score;
     presentRoles.push(pp.pair.role);
     if (c.kind === "equal" && pp.pair.role === "key") keyEqual = true;
-    if (c.kind === "close" && pp.pair.role === "key") keyClose = true;
+    if (c.kind === "close" && pp.pair.role === "key" && c.score >= KEY_CLOSE) keyClose = true;
     if (pp.pair.role === "amount") tie += c.detail / 100;
     if (pp.pair.role === "date") tie += Math.abs(c.detail);
     if (pp.pair.role === "text") tie += 1 - (c.score ?? 0);
@@ -307,8 +319,8 @@ function buildKeyIndex(pp: PreparedPair, rowsB: number[]) {
     const k = B.keys[r];
     if (k) push(byKey, k, r);
     const d = B.digits[r];
-    if (d.length >= 3) push(byDigits, d, r);
-    if (d.length >= 10) push(byPhone, d.slice(-10), r);
+    if (d) push(byDigits, d, r);
+    if (d.length >= 10 && !B.parts[r].letters) push(byPhone, d.slice(-10), r);
   }
   return { byKey, byDigits, byPhone };
 }
@@ -460,7 +472,7 @@ function describe(comps: Component[]): string {
     switch (c.pp.pair.role) {
       case "key":
         if (c.kind === "equal") parts.push(`${name} equal`);
-        else if (c.kind === "close") parts.push(`${name} same number`);
+        else if (c.kind === "close") parts.push(c.detail >= KEY_CLOSE ? `${name} same number` : `${name} same number, different prefix`);
         else if (c.kind === "different") parts.push(`${name} differs`);
         break;
       case "amount": {
@@ -520,9 +532,10 @@ function diffsFor(pairs: PreparedPair[], a: Table, b: Table, ra: number, rb: num
     const A = pp.a, B = pp.b;
     let differs = false;
     if (A.role === "key" && B.role === "key") {
-      const sameDigits = A.digits[ra].length >= 3 && A.digits[ra] === B.digits[rb];
-      // A value missing on one side is missing information, not a conflict.
-      differs = !!A.keys[ra] && !!B.keys[rb] && A.keys[ra] !== B.keys[rb] && !sameDigits;
+      // A value missing on one side is missing information, not a conflict; the same number
+      // written differently ("INV-0012" vs "12") is expected variation.
+      const rel = keyRelation(A.parts[ra], B.parts[rb]);
+      differs = rel === "different" || rel === "weak";
     } else if (A.role === "amount" && B.role === "amount") {
       const x = A.cents[ra], y = B.cents[rb];
       if (Number.isNaN(x) !== Number.isNaN(y)) differs = true;
@@ -535,7 +548,9 @@ function diffsFor(pairs: PreparedPair[], a: Table, b: Table, ra: number, rb: num
       if (pp.days === 0) differs = Number.isNaN(x) !== Number.isNaN(y) || (!Number.isNaN(x) && x !== y);
     } else if (A.role === "text" && B.role === "text") {
       const x = A.texts[ra], y = B.texts[rb];
-      differs = x.sorted !== y.sorted && !(x.norm === "" || y.norm === "");
+      // A name found word for word inside the other value (a bank narration, "Acme Traders" in
+      // "NEFT CR-ACME TRADERS PVT LTD-INV1023") is the same party, not a difference.
+      differs = x.sorted !== y.sorted && !(x.norm === "" || y.norm === "") && !tokensContained(x.tokens, y.tokens);
     } else if (A.role === "compare" && B.role === "compare") {
       const x = A.values[ra], y = B.values[rb];
       if (x !== y) {
@@ -547,6 +562,37 @@ function diffsFor(pairs: PreparedPair[], a: Table, b: Table, ra: number, rb: num
     if (differs) out.push({ column: pp.diffLabel, a: a.rows[ra][pp.ia] ?? null, b: b.rows[rb][pp.ib] ?? null });
   }
   return out;
+}
+
+/** Every word of the shorter token list appears in the longer one. */
+function tokensContained(x: string[], y: string[]): boolean {
+  const [small, big] = x.length <= y.length ? [x, y] : [y, x];
+  if (small.length === 0) return false;
+  const set = new Set(big);
+  return small.every((t) => set.has(t));
+}
+
+/** Names of required columns that are empty in row `r` of one side, for "why no partner" reasons. */
+function emptyRequired(pairs: PreparedPair[], side: Side, r: number): string[] {
+  const out: string[] = [];
+  for (const pp of pairs) {
+    if (!pp.required) continue;
+    const col = side === "a" ? pp.a : pp.b;
+    let empty = false;
+    if (col.role === "key") empty = !col.keys[r];
+    else if (col.role === "amount") empty = Number.isNaN(col.cents[r]);
+    else if (col.role === "date") empty = Number.isNaN(col.days[r]);
+    else if (col.role === "text") empty = !col.texts[r].norm;
+    if (empty) out.push(side === "a" ? pp.pair.a : pp.pair.b);
+  }
+  return out;
+}
+
+function leftoverReason(other: string, near: number | undefined, empty: string[]): string {
+  const parts: string[] = [];
+  if (empty.length) parts.push(`${empty.join(" and ")} ${empty.length === 1 ? "is" : "are"} empty`);
+  else if (near) parts.push(`closest candidate scored ${Math.round(near * 100)}%`);
+  return parts.length ? `No partner in ${other} (${parts[0]})` : `No partner in ${other}`;
 }
 
 // ------------------------------------------------------------------ main entry
@@ -607,8 +653,11 @@ export function runMatch(a: Table, b: Table, config: MatchConfig, onProgress?: P
           for (const r of hits) cands.add(r);
         }
         const d = A.digits[ra];
-        if (d.length >= 3) for (const r of keyIdx[k].byDigits.get(d) ?? []) cands.add(r);
-        if (d.length >= 10) for (const r of keyIdx[k].byPhone.get(d.slice(-10)) ?? []) cands.add(r);
+        if (d && (d.length >= 3 || A.parts[ra].rawDigits >= 3)) {
+          const same = keyIdx[k].byDigits.get(d);
+          if (same && same.length <= DIGIT_POSTING_LIMIT) for (const r of same) cands.add(r);
+        }
+        if (d.length >= 10 && !A.parts[ra].letters) for (const r of keyIdx[k].byPhone.get(d.slice(-10)) ?? []) cands.add(r);
       });
     }
     if (!exactKey) {
@@ -664,7 +713,7 @@ export function runMatch(a: Table, b: Table, config: MatchConfig, onProgress?: P
 
   // Phase 1a: confident matches anchored by an equal key (invoice no., order id, email).
   const anchoredByKey = (e: Edge) =>
-    scoreOf(e).comps.some((c) => c.pp.pair.role === "key" && (c.kind === "equal" || c.kind === "close"));
+    scoreOf(e).comps.some((c) => c.pp.pair.role === "key" && c.score !== null && c.score >= KEY_CLOSE);
   const anchored = assignOneToOne(edges.filter((e) => e.score >= matchT && anchoredByKey(e)));
   commitStrong(anchored);
 
@@ -720,9 +769,8 @@ export function runMatch(a: Table, b: Table, config: MatchConfig, onProgress?: P
     const amountPP = amountPairs[0];
     const sides: Side[] = config.groups.side === "both" ? ["a", "b"] : [config.groups.side];
     for (const groupSide of sides) {
-      out.push(
-        ...findGroups(groupSide, amountPP, datePair, textPairs[0], keyPairs[0], rowsA, rowsB, usedA, usedB, config.groups.maxSize),
-      );
+      const found = findGroups(groupSide, amountPP, datePair, textPairs[0], keyPairs[0], rowsA, rowsB, usedA, usedB, config.groups.maxSize);
+      for (const row of found) out.push(row);
     }
   }
 
@@ -745,26 +793,24 @@ export function runMatch(a: Table, b: Table, config: MatchConfig, onProgress?: P
 
   for (const ra of rowsA) {
     if (usedA.has(ra)) continue;
-    const near = bestBelow.get("a:" + ra);
     out.push({
       bucket: "only_a",
       aRows: [ra],
       bRows: [],
       confidence: 1,
       diffs: [],
-      reason: near ? `No partner in B (closest candidate scored ${Math.round(near * 100)}%)` : "No partner in B",
+      reason: leftoverReason("B", bestBelow.get("a:" + ra), emptyRequired(scoring, "a", ra)),
     });
   }
   for (const rb of rowsB) {
     if (usedB.has(rb)) continue;
-    const near = bestBelow.get("b:" + rb);
     out.push({
       bucket: "only_b",
       aRows: [],
       bRows: [rb],
       confidence: 1,
       diffs: [],
-      reason: near ? `No partner in A (closest candidate scored ${Math.round(near * 100)}%)` : "No partner in A",
+      reason: leftoverReason("A", bestBelow.get("b:" + rb), emptyRequired(scoring, "b", rb)),
     });
   }
 
@@ -825,7 +871,9 @@ function findGroups(
   // With a name column, candidates come from a name index instead of a date scan:
   // the rows of one group almost always belong to the same customer.
   const sideRows = groupSide === "a" ? rowsA : rowsB;
-  const nameIndex = groupText ? new TextIndex(groupText, free, sideRows.length ? Math.max(...sideRows) + 1 : 0) : null;
+  let sideSize = 0;
+  for (const r of sideRows) if (r + 1 > sideSize) sideSize = r + 1; // no Math.max(...rows): it overflows the stack on large files
+  const nameIndex = groupText ? new TextIndex(groupText, free, sideSize) : null;
   const nameHits: number[] = [];
   // Rows whose reference equals the target's key (e.g. both instalments quote INV-1765)
   // join the pool even when the names differ.

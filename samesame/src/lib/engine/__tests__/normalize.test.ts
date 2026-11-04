@@ -10,6 +10,7 @@ import {
   parseDate,
   textTokens,
 } from "../normalize";
+import { keyParts, keyRelation } from "../normalize";
 
 const iso = (v: Parameters<typeof parseDate>[0], order?: Parameters<typeof parseDate>[1]) => {
   const d = parseDate(v, order);
@@ -104,5 +105,25 @@ describe("text and keys", () => {
     expect(keyDigits("INV-0012")).toBe("12");
     expect(cellToString(null)).toBe("");
     expect(cellToString(new Date(Date.UTC(2026, 0, 5)))).toBe("2026-01-05");
+  });
+});
+
+describe("keyRelation", () => {
+  const rel = (x: string, y: string) => keyRelation(keyParts(x), keyParts(y));
+  it.each([
+    ["inv-12", "INV 12", "equal"],
+    ["INV-0012", "12", "close"],
+    ["NEFT/INV1023", "INV-1023", "close"],
+    ["X-101", "101", "close"],
+    ["+91 98765 43210", "9876543210", "close"],
+    ["PO-5521", "GRN-5521", "weak"],
+    ["john1234@gmail.com", "mary1234@yahoo.com", "different"],
+    ["A@x.com", "a@X.com", "equal"],
+    ["12", "B-12", "different"], // two digits on both sides is too little to go on
+    ["ACC9876543211", "REF19876543211", "different"],
+    ["", "INV-1", "missing"],
+  ])("%s vs %s is %s", (x, y, expected) => {
+    expect(rel(x, y)).toBe(expected);
+    expect(rel(y, x)).toBe(expected);
   });
 });

@@ -61,6 +61,64 @@ export function keyDigits(v: Cell): string {
   return d;
 }
 
+/** Everything the engine needs to compare two identifiers, computed once per cell. */
+export interface KeyParts {
+  /** normalizeKey form: "INV0012". */
+  key: string;
+  /** Digits without leading zeros: "12". */
+  digits: string;
+  /** Number of digits including leading zeros: 4 for "INV-0012". */
+  rawDigits: number;
+  /** Letters only, uppercase: "INV". */
+  letters: string;
+  /** Looks like an email address. Emails are compared whole, never by their digits. */
+  email: boolean;
+}
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export function keyParts(v: Cell): KeyParts {
+  const s = cellToString(v);
+  const key = normalizeKey(s);
+  const raw = s.replace(/\D+/g, "");
+  return {
+    key,
+    digits: raw.replace(/^0+/, ""),
+    rawDigits: raw.length,
+    letters: key.replace(/\p{N}+/gu, ""),
+    email: EMAIL.test(s),
+  };
+}
+
+/**
+ * How two identifiers relate:
+ * - equal:     same after removing case, spaces and punctuation ("inv-12" = "INV 12")
+ * - close:     the same number written differently ("INV-0012" = "12", "NEFT/INV1023" = "INV-1023",
+ *              "+91 98765 43210" = "9876543210")
+ * - weak:      the same number under an incompatible prefix ("PO-5521" vs "GRN-5521"); worth a look, not a match
+ * - different: anything else, including two emails that happen to share digits
+ * - missing:   one side is empty
+ */
+export type KeyRelation = "equal" | "close" | "weak" | "different" | "missing";
+
+export function keyRelation(x: KeyParts, y: KeyParts): KeyRelation {
+  if (!x.key || !y.key) return "missing";
+  if (x.key === y.key) return "equal";
+  if (x.email || y.email) return "different";
+  const dx = x.digits, dy = y.digits;
+  if (dx && dx === dy && (x.rawDigits >= 3 || y.rawDigits >= 3)) {
+    const lx = x.letters, ly = y.letters;
+    // A prefix on one side only, or one prefix inside the other (NEFTINV vs INV), is the same reference.
+    if (!lx || !ly || lx.includes(ly) || ly.includes(lx)) return "close";
+    return "weak";
+  }
+  // Phone numbers with and without a country code: digits only, compare the last 10.
+  if (!x.letters && !y.letters && dx.length >= 10 && dy.length >= 10 && dx.length <= 15 && dy.length <= 15 && dx.slice(-10) === dy.slice(-10)) {
+    return "close";
+  }
+  return "different";
+}
+
 // ---------------------------------------------------------------- amounts
 
 const CURRENCY = /(rs\.?|inr|usd|eur|gbp|aud|cad|sgd|aed|jpy|chf|₹|\$|€|£|¥)/gi;
