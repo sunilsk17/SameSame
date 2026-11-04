@@ -30,8 +30,8 @@ const CONCEPTS: [string, RegExp][] = [
   ["email", /e ?mail/],
   ["phone", /phone|mobile|contact no/],
   ["party", /name|customer|client|party|vendor|supplier|payee|payer|member|student|attendee|company|merchant/],
-  ["amount", /amount|\bamt\b|total|value|paid|payment|price|\bnet\b|gross|\bsum\b|payout|settle/],
   ["date", /date|\bdt\b|\bday\b|posted|created|\bon\b/],
+  ["amount", /amount|\bamt\b|total|value|paid|payment|price|\bnet\b|gross|\bsum\b|payout|settle/],
   ["id", /\bid\b|code|\bsku\b|\broll\b|\bemp/],
 ];
 
@@ -188,7 +188,7 @@ function valueOverlap(a: Table, ia: number, b: Table, ib: number, role: ColumnRo
       for (const d of da) { if (d < a0) a0 = d; if (d > a1) a1 = d; }
       for (const d of db) { if (d < b0) b0 = d; if (d > b1) b1 = d; }
       const inter = Math.min(a1, b1) - Math.max(a0, b0);
-      if (inter < 0) return inter > -60 ? 0.3 : 0;
+      if (inter < 0) return inter > -60 ? 0.5 : 0;
       return Math.max(0.5, Math.min(1, (inter + 1) / (Math.min(a1 - a0, b1 - b0) + 1)));
     }
     default:
@@ -232,7 +232,7 @@ export function suggestPairs(a: Table, pa: TableProfile, b: Table, pb: TableProf
       const h = headerSimilarity(ca.name, cb.name);
       const o = valueOverlap(a, ca.index, b, cb.index, role);
       // Low-cardinality columns (status, department) cannot identify a row.
-      const categorical = (c: ColumnProfile) => c.distinctCount <= 12 || c.distinct < 0.02;
+      const categorical = (c: ColumnProfile) => (c.distinctCount <= 12 && c.distinct < 0.5) || c.distinct < 0.02;
       if ((role === "key" || role === "text") && (categorical(ca) || categorical(cb))) continue;
       if (role === "key" && o < 0.05 && h < 0.95) continue;
       if (role === "text" && o < 0.05 && h < 0.5) continue;
