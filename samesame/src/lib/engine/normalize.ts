@@ -137,6 +137,20 @@ export function partCount(v: Cell): number {
 }
 
 /**
+ * Free text (a narration, a description, "Bills 1001,1002") rather than one identifier.
+ * Hyphenated or slashed IDs ("407-3608243-6410245", "INV/2026-27/001") are identifiers:
+ * free text has 3+ parts and either spaces or at least two words of three or more letters.
+ */
+export function isFreeText(v: Cell): boolean {
+  const s = cellToString(v);
+  if (!s) return false;
+  const parts = s.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  if (parts.length < 3) return false;
+  if (/\s/.test(s)) return true;
+  return parts.filter((p) => /\p{L}{3,}/u.test(p)).length >= 2;
+}
+
+/**
  * Reference-like tokens in free text such as a bank narration:
  * "NEFT CR-HDFC0001234-ACME-INV 1023" → HDFC/1234, INV/1023, 1023.
  * A word made only of letters is joined to a number that follows it ("INV 1023" → INV/1023),

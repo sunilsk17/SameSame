@@ -10,7 +10,7 @@ import {
   parseDate,
   textTokens,
 } from "../normalize";
-import { keyParts, keyRelation } from "../normalize";
+import { isFreeText, keyParts, keyRelation } from "../normalize";
 
 const iso = (v: Parameters<typeof parseDate>[0], order?: Parameters<typeof parseDate>[1]) => {
   const d = parseDate(v, order);
@@ -126,4 +126,17 @@ describe("keyRelation", () => {
     expect(rel(x, y)).toBe(expected);
     expect(rel(y, x)).toBe(expected);
   });
+});
+
+describe("isFreeText", () => {
+  it.each([
+    ["407-3608243-6410245", false],
+    ["INV/2026-27/001", false],
+    ["INV 1023", false],
+    ["NEFT/INV1023", false],
+    ["Bills 1001,1002,1003", true],
+    ["UPI/612345678901/BRIGHT FOODS/okaxis/INV 1024", true],
+    ["UPI/612345678901/BRIGHTFOODS/okaxis", true],
+    ["NEFT CR-HDFC0001234-ACME TRADERS-INV1023", true],
+  ])("%s → %s", (v, expected) => expect(isFreeText(v)).toBe(expected));
 });

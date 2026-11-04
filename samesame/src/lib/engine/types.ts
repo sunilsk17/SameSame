@@ -103,6 +103,12 @@ export interface MatchConfig {
   pairs: ColumnPair[];
   groups: GroupOptions | null;
   rules: Rule[];
+  /**
+   * Sum rows that share an ID on one side before matching, for line-item reports (an Amazon
+   * settlement has a price, commission and fee line per order-id). Amount columns are added up;
+   * other columns take the first row's value. Results list every original row.
+   */
+  consolidate?: { side: Side; column: string } | null;
   /** Pairs scoring at or above this are matches. Default 0.82. */
   matchThreshold?: number;
   /** Pairs scoring at or above this (but below matchThreshold) need review. Default 0.6. */

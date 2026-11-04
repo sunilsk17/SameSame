@@ -61,3 +61,24 @@ describe("accuracy on generated data with known answers", () => {
     expect(evaluate(res, fx.truth).pairPrecision).toBeGreaterThanOrEqual(0.99);
   });
 });
+
+describe("line-item settlement reports (rows combined by order ID)", () => {
+  it("combines each order's lines, learns the fee and finds every settled order", async () => {
+    const { ordersAndSettlementLines } = await import("../../fixtures/generate");
+    const fx = ordersAndSettlementLines(1500, 17);
+    const config = autoConfig(fx.a, fx.b, "payouts-orders");
+    expect(config.consolidate).toEqual({ side: "b", column: "order-id" });
+    const res = runMatch(fx.a, fx.b, config);
+    expect(res.notes.join(" ")).toMatch(/combined into/);
+    expect(res.notes.join(" ")).toMatch(/85\.84% of Order Amount/);
+    const key = (a: number[], b: number[]) => `${a.join(",")}|${b.join(",")}`;
+    const truth = new Set(fx.truth.map((t) => key(t.aRows, t.bRows)));
+    const linked = res.rows.filter((r) => r.aRows.length && r.bRows.length);
+    const correct = linked.filter((r) => truth.has(key(r.aRows, r.bRows))).length;
+    expect(correct / linked.length).toBeGreaterThanOrEqual(0.99); // precision
+    expect(correct / fx.truth.length).toBeGreaterThanOrEqual(0.99); // recall
+    // Every original line is accounted for exactly once.
+    expect(res.rows.flatMap((r) => r.bRows).sort((x, y) => x - y)).toEqual(fx.b.rows.map((_, i) => i));
+    expect(res.summary.rows_b).toBe(fx.b.rows.length);
+  });
+});

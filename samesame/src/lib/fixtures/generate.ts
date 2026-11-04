@@ -397,6 +397,63 @@ export function booksAndBank(n: number, seed = 6, typoRate = 0.1): Fixture {
   };
 }
 
+// ------------------------------------------------------------------ orders and settlement lines (marketplace)
+
+/**
+ * A marketplace settlement report with several lines per order (Amazon-style amount-type /
+ * amount-description / amount): the price, a 12% commission and 18% tax on that commission,
+ * sometimes a shipping charge and its chargeback. 8% of orders are not settled yet and a few
+ * lines belong to orders from another channel.
+ */
+export function ordersAndSettlementLines(n: number, seed = 7): Fixture {
+  const r = rng(seed);
+  const orders: Cell[][] = [];
+  const lines: { day: number; order: string; type: string; desc: string; cents: number; link: number }[] = [];
+  const truth: TruthLink[] = [];
+  const id = () => `${r.int(402, 408)}-${r.int(1000000, 9999999)}-${r.int(1000000, 9999999)}`;
+  const settle = (order: string, day: number, price: number, link: number) => {
+    const commission = Math.round(price * 0.12);
+    const tax = Math.round(commission * 0.18);
+    lines.push({ day, order, type: "ItemPrice", desc: "Principal", cents: price, link });
+    lines.push({ day, order, type: "ItemFees", desc: "Commission", cents: -commission, link });
+    lines.push({ day, order, type: "ItemFees", desc: "Tax on commission", cents: -tax, link });
+    if (r.chance(0.15)) {
+      const ship = r.int(40_00, 120_00);
+      lines.push({ day, order, type: "ItemPrice", desc: "Shipping", cents: ship, link });
+      lines.push({ day, order, type: "ItemFees", desc: "ShippingChargeback", cents: -ship, link });
+    }
+  };
+  for (let i = 0; i < n; i++) {
+    const order = id(), day = BASE_DAY + r.int(0, 60), price = r.int(199_00, 25_000_00);
+    orders.push([order, fmtISO(day), fmtPlain(price)]);
+    if (r.chance(0.92)) settle(order, day + r.int(7, 14), price, i);
+  }
+  for (let i = 0, extra = Math.max(1, Math.floor(n * 0.02)); i < extra; i++) settle(id(), BASE_DAY + r.int(7, 74), r.int(199_00, 25_000_00), -1);
+  const order = lines.map((_, i) => i).sort((x, y) => lines[x].day - lines[y].day || x - y);
+  const byLink = new Map<number, number[]>();
+  order.forEach((old, pos) => {
+    const l = lines[old].link;
+    if (l < 0) return;
+    const list = byLink.get(l);
+    if (list) list.push(pos);
+    else byLink.set(l, [pos]);
+  });
+  for (const [a, bRows] of byLink) truth.push({ aRows: [a], bRows });
+  truth.sort((x, y) => x.aRows[0] - y.aRows[0]);
+  return {
+    a: { name: "orders.csv", columns: ["Order ID", "Order Date", "Order Amount"], rows: orders },
+    b: {
+      name: "settlement.csv",
+      columns: ["settlement-id", "order-id", "posted-date", "amount-type", "amount-description", "amount"],
+      rows: order.map((i) => {
+        const l = lines[i];
+        return ["14529786021", l.order, fmtISO(l.day), l.type, l.desc, fmtPlain(l.cents)];
+      }),
+    },
+    truth,
+  };
+}
+
 // ------------------------------------------------------------------ orders and payouts
 
 export function ordersAndPayouts(n: number, seed = 2): Fixture {

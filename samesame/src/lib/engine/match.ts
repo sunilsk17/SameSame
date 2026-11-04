@@ -5,7 +5,7 @@ import {
   keyParts,
   keyRelation,
   normalizeText,
-  partCount,
+  isFreeText,
   refFound,
   refTokens,
   parseAmount,
@@ -20,6 +20,7 @@ import { bigrams, dice, textSimilarity, type PreparedText } from "./similarity";
 import { findSmallSubsetInLargePool, findSubset, MAX_POOL, type SubsetCandidate } from "./subsetSum";
 import type {
   Bucket,
+  Cell,
   CellDiff,
   ColumnPair,
   ColumnRole,
@@ -59,9 +60,9 @@ interface KeyCol {
   keys: string[];
   digits: string[];
   parts: KeyParts[];
-  /** Reference tokens for free-text values (3+ words, e.g. a bank narration); null for plain IDs. */
+  /** Reference tokens for free-text values (e.g. a bank narration); null for plain IDs. */
   tokens: (RefToken[] | null)[];
-  /** 1 when the value is a plain ID (at most two words, "INV 1023"), usable as a needle in text. */
+  /** 1 when the value is a plain ID ("INV 1023", "407-3608243-6410245"), usable as a needle in text. */
   simple: Uint8Array;
 }
 interface AmountCol { role: "amount"; cents: Float64Array }
@@ -114,9 +115,9 @@ function prepareColumn(table: Table, idx: number, role: ColumnRole, pair: Column
         parts[r] = p;
         keys[r] = p.key;
         digits[r] = p.email ? "" : p.digits;
-        const words = partCount(v);
-        simple[r] = words <= 2 ? 1 : 0;
-        tokens[r] = words >= 3 ? refTokens(v) : null;
+        const free = isFreeText(v);
+        simple[r] = free ? 0 : 1;
+        tokens[r] = free ? refTokens(v) : null;
       }
       return { role, keys, digits, parts, tokens, simple };
     }
@@ -701,6 +702,105 @@ function leftoverReason(other: string, near: number | undefined, empty: string[]
  * always produce the same result.
  */
 export function runMatch(a: Table, b: Table, config: MatchConfig, onProgress?: ProgressFn): MatchResult {
+  return config.consolidate ? runConsolidated(a, b, config, onProgress) : runMatchCore(a, b, config, onProgress);
+}
+
+/**
+ * Line-item reports: sum the rows sharing an ID on one side, match the combined rows, then map
+ * every result back to all the original rows it stands for.
+ */
+function runConsolidated(a: Table, b: Table, config: MatchConfig, onProgress?: ProgressFn): MatchResult {
+  const { side, column } = config.consolidate!;
+  const table = side === "a" ? a : b;
+  const plain: MatchConfig = { ...config, consolidate: null };
+  const keyIdx = table.columns.indexOf(column);
+  if (keyIdx < 0) {
+    const res = runMatchCore(a, b, plain, onProgress);
+    res.warnings.push(`Rows were not combined: column "${column}" was not found.`);
+    return res;
+  }
+  // Ignore rules for this side apply to the original rows, before combining.
+  const { rows: active, ignored } = activeRows(table, side, config);
+  const sideRules = (r: MatchConfig["rules"][number]) => r.side === side && (r.kind === "ignoreIfContains" || r.kind === "ignoreIfEmpty");
+  const sumCols = new Set<number>();
+  for (const p of config.pairs) {
+    if (p.role !== "amount" && p.role !== "compare") continue;
+    const i = table.columns.indexOf(side === "a" ? p.a : p.b);
+    if (i < 0) continue;
+    if (p.role === "compare" && !table.rows.every((r) => cellToString(r[i] ?? null) === "" || parseAmount(r[i] ?? null) !== null)) continue;
+    sumCols.add(i);
+  }
+  const groups: number[][] = [];
+  const byKey = new Map<string, number[]>();
+  for (const r of active) {
+    const k = normalizeKeyCell(table.rows[r][keyIdx] ?? null);
+    if (!k) {
+      groups.push([r]);
+      continue;
+    }
+    const g = byKey.get(k);
+    if (g) g.push(r);
+    else {
+      const ng = [r];
+      byKey.set(k, ng);
+      groups.push(ng);
+    }
+  }
+  const rows: Cell[][] = groups.map((g) => {
+    const row = table.rows[g[0]].slice();
+    if (g.length > 1) {
+      for (const i of sumCols) {
+        let cents = 0, any = false;
+        for (const r of g) {
+          const v = parseAmount(table.rows[r][i] ?? null);
+          if (v !== null) {
+            cents += toCents(v);
+            any = true;
+          }
+        }
+        row[i] = any ? cents / 100 : null;
+      }
+    }
+    return row;
+  });
+  const combined: Table = { ...table, rows };
+  const res = runMatchCore(side === "a" ? combined : a, side === "b" ? combined : b, { ...plain, rules: config.rules.filter((r) => !sideRules(r)) }, onProgress);
+  const multi = groups.filter((g) => g.length > 1);
+  const expand = (vs: number[]) => vs.flatMap((v) => groups[v]).sort((x, y) => x - y);
+  for (const row of res.rows) {
+    const vs = side === "a" ? row.aRows : row.bRows;
+    const n = vs.reduce((s, v) => s + (groups[v].length > 1 ? groups[v].length : 0), 0);
+    if (side === "a") row.aRows = expand(row.aRows);
+    else row.bRows = expand(row.bRows);
+    if (n > 0) row.reason = `${n} rows with the same ${column} combined · ${row.reason}`;
+  }
+  res.rows.sort(
+    (x, y) =>
+      BUCKET_RANK[x.bucket] - BUCKET_RANK[y.bucket] ||
+      (x.aRows[0] ?? Infinity) - (y.aRows[0] ?? Infinity) ||
+      (x.bRows[0] ?? Infinity) - (y.bRows[0] ?? Infinity),
+  );
+  if (side === "a") {
+    res.summary.rows_a = a.rows.length;
+    res.summary.ignored_a = ignored;
+  } else {
+    res.summary.rows_b = b.rows.length;
+    res.summary.ignored_b = ignored;
+  }
+  if (multi.length) {
+    const lines = multi.reduce((s, g) => s + g.length, 0);
+    res.notes.unshift(`${lines.toLocaleString("en-US")} rows in ${side.toUpperCase()} were combined into ${multi.length.toLocaleString("en-US")} by ${column} before matching, adding up their amounts.`);
+  }
+  return res;
+}
+
+function normalizeKeyCell(v: Cell): string {
+  return keyParts(v).key;
+}
+
+const BUCKET_RANK: Record<Bucket, number> = { matched: 0, matched_diff: 1, grouped: 2, review: 3, only_a: 4, only_b: 5 };
+
+function runMatchCore(a: Table, b: Table, config: MatchConfig, onProgress?: ProgressFn): MatchResult {
   const started = Date.now();
   const progress = onProgress ?? (() => {});
   const warnings: string[] = [];
@@ -938,10 +1038,9 @@ export function runMatch(a: Table, b: Table, config: MatchConfig, onProgress?: P
     });
   }
 
-  const order: Record<Bucket, number> = { matched: 0, matched_diff: 1, grouped: 2, review: 3, only_a: 4, only_b: 5 };
   out.sort(
     (x, y) =>
-      order[x.bucket] - order[y.bucket] ||
+      BUCKET_RANK[x.bucket] - BUCKET_RANK[y.bucket] ||
       (x.aRows[0] ?? Infinity) - (y.aRows[0] ?? Infinity) ||
       (x.bRows[0] ?? Infinity) - (y.bRows[0] ?? Infinity),
   );
@@ -1054,6 +1153,9 @@ function findGroups(
       // Group rows' IDs quoted in the target's text ("Bills 1001,1002").
       const toks = targetKeys.tokens[t];
       if (toks) for (const tok of toks) for (const r of byKey.get("d" + tok.digits) ?? []) if (refFound(groupKeys.parts[r], toks)) keyed.add(r);
+      // A row carrying its own ID (an order number compared whole) that nothing on the other side
+      // shares is a missing row, not a bundle of unrelated rows that happen to add up.
+      if (!keyPair!.pair.bonusOnly && targetKeys.simple[t] && targetKeys.keys[t] && keyed.size === 0) continue;
     }
     const consider = (r: number) => {
       if (groupUsed.has(r) || inPool.has(r)) return;

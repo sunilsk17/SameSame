@@ -7,7 +7,7 @@ import {
   normalizeText,
   parseAmount,
   parseDate,
-  partCount,
+  isFreeText,
   refFound,
   refTokens,
   textTokens,
@@ -212,7 +212,7 @@ export function refOverlap(keyTable: Table, ki: number, textTable: Table, ti: nu
     const v = row[ti] ?? null;
     if (cellToString(v) === "") continue;
     if (++textRows > 20000) break;
-    if (partCount(v) < 3) continue;
+    if (!isFreeText(v)) continue;
     longRows++;
     for (const t of refTokens(v)) {
       const list = byDigits.get(t.digits);
@@ -225,7 +225,7 @@ export function refOverlap(keyTable: Table, ki: number, textTable: Table, ti: nu
   let sampled = 0, found = 0;
   for (const row of keyTable.rows) {
     const v = row[ki] ?? null;
-    if (partCount(v) === 0 || partCount(v) > 2) continue;
+    if (cellToString(v) === "" || isFreeText(v)) continue;
     const p = keyParts(v);
     if (!p.digits || p.email) continue;
     if (++sampled > SAMPLE) break;

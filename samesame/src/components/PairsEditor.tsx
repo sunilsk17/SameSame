@@ -113,6 +113,13 @@ export function PairsEditor({ config, onChange, columnsA, columnsB, labelA, labe
                     <input type="checkbox" checked={!!p.required} onChange={(e) => setPair(i, { required: e.target.checked })} />
                     must agree
                   </label>
+                  <label
+                    className="flex items-center gap-1.5 text-xs text-muted"
+                    title="Money in pairs only with money in. Works even when one file records money in as negative (books vs bank)."
+                  >
+                    <input type="checkbox" checked={!!p.matchSign} onChange={(e) => setPair(i, { matchSign: e.target.checked })} />
+                    same direction
+                  </label>
                 </>
               ) : null}
               {p.role === "date" ? (
@@ -184,9 +191,64 @@ export function PairsEditor({ config, onChange, columnsA, columnsB, labelA, labe
               value={config.groups.maxSize}
               onChange={(e) => onChange({ ...config, groups: { ...config.groups!, maxSize: Math.max(2, Math.min(8, Number(e.target.value) || 2)) } })}
             />
+            <label className="flex items-center gap-1.5 text-xs text-muted" title="For bank deposits that combine several customers' cheques on one slip.">
+              <input
+                type="checkbox"
+                checked={!!config.groups.anyParty}
+                onChange={(e) => onChange({ ...config, groups: { ...config.groups!, anyParty: e.target.checked } })}
+              />
+              rows may be from different parties (batch deposits)
+            </label>
           </div>
         ) : !hasAmount ? (
           <p className="mt-1 pl-6 text-xs text-muted">Needs an amount pair.</p>
+        ) : null}
+      </div>
+
+      <div className="rounded-lg border border-line p-3">
+        <label className="flex flex-wrap items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            data-testid="consolidate"
+            checked={!!config.consolidate}
+            onChange={(e) => {
+              const key = config.pairs.find((p) => p.role === "key");
+              onChange({
+                ...config,
+                consolidate: e.target.checked ? { side: "b", column: key?.b ?? columnsB[0]?.name ?? "" } : null,
+              });
+            }}
+          />
+          Add up rows that share an ID before matching (settlement reports with several lines per order)
+        </label>
+        {config.consolidate ? (
+          <div className="mt-2 flex flex-wrap items-center gap-2 pl-6 text-xs text-muted">
+            <span>Combine rows in</span>
+            <Select
+              aria-label="Combine side"
+              value={config.consolidate.side}
+              onChange={(e) => {
+                const side = e.target.value as Side;
+                onChange({ ...config, consolidate: { side, column: colsFor(side)[0]?.name ?? "" } });
+              }}
+            >
+              <option value="a">{labelA}</option>
+              <option value="b">{labelB}</option>
+            </Select>
+            <span>with the same</span>
+            <Select
+              aria-label="Combine column"
+              value={config.consolidate.column}
+              onChange={(e) => onChange({ ...config, consolidate: { ...config.consolidate!, column: e.target.value } })}
+            >
+              {colsFor(config.consolidate.side).map((c) => (
+                <option key={c.name} value={c.name}>
+                  {c.name}
+                </option>
+              ))}
+            </Select>
+            <span>(amounts are added up)</span>
+          </div>
         ) : null}
       </div>
 
