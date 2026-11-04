@@ -509,20 +509,33 @@ function learnRatio(pp: PreparedPair, anchored: Edge[]): { ratio: number; spread
   return { ratio: median, spreadPct: ((p90 - p10) / median) * 100 };
 }
 
+/**
+ * Differences worth showing a person. Expected variation is not a difference: a payment
+ * dated after its invoice (inside the date window), "Pvt Ltd" vs "Private Limited",
+ * "INV-1057" vs "1057", or a fee already explained by a learned ratio.
+ */
 function diffsFor(pairs: PreparedPair[], a: Table, b: Table, ra: number, rb: number): CellDiff[] {
   const out: CellDiff[] = [];
   for (const pp of pairs) {
     const A = pp.a, B = pp.b;
     let differs = false;
-    if (A.role === "key" && B.role === "key") differs = A.keys[ra] !== B.keys[rb];
-    else if (A.role === "amount" && B.role === "amount") {
+    if (A.role === "key" && B.role === "key") {
+      const sameDigits = A.digits[ra].length >= 3 && A.digits[ra] === B.digits[rb];
+      differs = A.keys[ra] !== B.keys[rb] && !sameDigits && !(pp.pair.bonusOnly && (!A.keys[ra] || !B.keys[rb]));
+    } else if (A.role === "amount" && B.role === "amount") {
       const x = A.cents[ra], y = B.cents[rb];
-      differs = Number.isNaN(x) !== Number.isNaN(y) || (!Number.isNaN(x) && Math.abs(x) !== Math.abs(y));
+      if (Number.isNaN(x) !== Number.isNaN(y)) differs = true;
+      else if (!Number.isNaN(x)) {
+        const gap = Math.abs(Math.abs(Math.round(x * pp.ratio)) - Math.abs(y));
+        differs = pp.ratio === 1 ? gap > 0 : gap > Math.max(1, Math.abs(y) * 0.001);
+      }
     } else if (A.role === "date" && B.role === "date") {
       const x = A.days[ra], y = B.days[rb];
-      differs = Number.isNaN(x) !== Number.isNaN(y) || (!Number.isNaN(x) && x !== y);
-    } else if (A.role === "text" && B.role === "text") differs = A.texts[ra].norm !== B.texts[rb].norm;
-    else if (A.role === "compare" && B.role === "compare") {
+      if (pp.days === 0) differs = Number.isNaN(x) !== Number.isNaN(y) || (!Number.isNaN(x) && x !== y);
+    } else if (A.role === "text" && B.role === "text") {
+      const x = A.texts[ra], y = B.texts[rb];
+      differs = x.sorted !== y.sorted && !(x.norm === "" || y.norm === "");
+    } else if (A.role === "compare" && B.role === "compare") {
       const x = A.values[ra], y = B.values[rb];
       if (x !== y) {
         const nx = parseAmount(x), ny = parseAmount(y);
@@ -672,6 +685,16 @@ export function runMatch(a: Table, b: Table, config: MatchConfig, onProgress?: P
   }
   if (learned) {
     progress(0.76, "Re-checking amounts after fees");
+    // Rows already matched by key: refresh their explanation and differences with the fee known.
+    for (const row of out) {
+      const ra = row.aRows[0], rb = row.bRows[0];
+      const s = scorePair(pairs, ra, rb);
+      if (!s) continue;
+      row.reason = describe(s.comps);
+      row.confidence = round(Math.max(row.confidence, s.score));
+      row.diffs = diffsFor(pairs, a, b, ra, rb);
+      row.bucket = row.diffs.length ? "matched_diff" : "matched";
+    }
     for (const e of edges) {
       if (usedA.has(e.a) || usedB.has(e.b)) continue;
       const s = scorePair(pairs, e.a, e.b);

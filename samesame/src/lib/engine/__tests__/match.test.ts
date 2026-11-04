@@ -84,7 +84,8 @@ describe("rules, warnings and edge cases", () => {
   const base: MatchConfig = { preset: "missing-rows", pairs: [{ a: "Code", b: "Code", role: "key" }], groups: null, rules: [] };
 
   it("matches keys by their digits", () => {
-    expect(runMatch(a, b, base).summary).toMatchObject({ matched: 0, matched_diff: 3 });
+    // "X-101" vs "101": same number, written differently, so not reported as a difference.
+    expect(runMatch(a, b, base).summary).toMatchObject({ matched: 3, matched_diff: 0 });
   });
   it("strips prefixes and ignores rows", () => {
     const res = runMatch(a, b, {
@@ -119,7 +120,8 @@ describe("learned fee ratio", () => {
   it("learns the 3% deduction from keyed rows and applies it to the rest", () => {
     const res = runMatch(orders, payouts, autoConfig(orders, payouts, "payouts-orders"));
     expect(res.notes[0]).toMatch(/97\.00% of Amount/);
-    expect(res.summary.matched_diff).toBe(40);
+    // Keyed rows are clean once the fee is explained; rows without a reference stay flagged.
+    expect(res.summary).toMatchObject({ matched: 30, matched_diff: 10 });
     const unkeyed = res.rows.find((r) => r.aRows[0] === 35)!;
     expect(unkeyed.bRows).toEqual([35]);
     expect(unkeyed.reason).toContain("after the usual 3.00% deduction");
