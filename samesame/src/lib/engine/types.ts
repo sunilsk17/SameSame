@@ -13,6 +13,8 @@ export interface Table {
   name: string;
   columns: string[];
   rows: Cell[][];
+  /** Columns computed by SameSame (e.g. a net amount from Debit/Credit), not present in the file. */
+  derived?: string[];
 }
 
 export type Side = "a" | "b";
@@ -69,7 +71,9 @@ export type Rule =
   /** Remove a fixed prefix (e.g. "INV-") before comparing a column. */
   | { kind: "stripPrefix"; side: Side; column: string; prefix: string }
   /** Leave out rows whose column contains the given text (case-insensitive). */
-  | { kind: "ignoreIfContains"; side: Side; column: string; value: string };
+  | { kind: "ignoreIfContains"; side: Side; column: string; value: string }
+  /** Leave out rows where the column is empty (e.g. withdrawals in a "Deposit" column). */
+  | { kind: "ignoreIfEmpty"; side: Side; column: string };
 
 export interface GroupOptions {
   /**

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { autoConfig, runMatch } from "../index";
 import { evaluate } from "../../fixtures/evaluate";
-import { invoicesAndPayments, ordersAndPayouts, registrationsAndPayments, twoVersions } from "../../fixtures/generate";
+import { addDerivedColumns } from "../derive";
+import { invoicesAndBankStatement, invoicesAndPayments, ordersAndPayouts, registrationsAndPayments, twoVersions } from "../../fixtures/generate";
 
 // Launch acceptance criteria: 1:1 precision >= 0.98 and recall >= 0.95; grouped precision >= 0.95.
 describe("accuracy on generated data with known answers", () => {
@@ -16,6 +17,19 @@ describe("accuracy on generated data with known answers", () => {
     expect(acc.pairPrecision).toBeGreaterThanOrEqual(0.98);
     expect(acc.pairRecall).toBeGreaterThanOrEqual(0.95);
     expect(acc.groupPrecision).toBeGreaterThanOrEqual(0.95);
+    expect(acc.overallRecall).toBeGreaterThanOrEqual(0.97);
+  });
+
+  it("payments-invoices against a raw bank statement (references only inside narrations)", () => {
+    const fx = invoicesAndBankStatement(2000, 15, 0.2);
+    const b = addDerivedColumns(fx.b).table; // as when the file is loaded
+    const config = autoConfig(fx.a, b, "payments-invoices");
+    expect(config.pairs.find((p) => p.role === "key")).toMatchObject({ a: "Invoice No", b: "Narration", bonusOnly: true });
+    const acc = evaluate(runMatch(fx.a, b, config), fx.truth);
+    expect(acc.pairPrecision).toBeGreaterThanOrEqual(0.98);
+    expect(acc.pairRecall).toBeGreaterThanOrEqual(0.95);
+    expect(acc.groupPrecision).toBeGreaterThanOrEqual(0.95);
+    expect(acc.groupRecall).toBeGreaterThanOrEqual(0.9);
     expect(acc.overallRecall).toBeGreaterThanOrEqual(0.97);
   });
 

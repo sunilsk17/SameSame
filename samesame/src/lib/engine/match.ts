@@ -5,12 +5,16 @@ import {
   keyParts,
   keyRelation,
   normalizeText,
+  partCount,
+  refFound,
+  refTokens,
   parseAmount,
   parseDate,
   inferDateOrder,
   textTokens,
   toCents,
   type KeyParts,
+  type RefToken,
 } from "./normalize";
 import { bigrams, dice, textSimilarity, type PreparedText } from "./similarity";
 import { findSmallSubsetInLargePool, findSubset, MAX_POOL, type SubsetCandidate } from "./subsetSum";
@@ -48,7 +52,16 @@ const BRUTE_FORCE_LIMIT = 4_000_000;
 
 // ------------------------------------------------------------------ preparation
 
-interface KeyCol { role: "key"; keys: string[]; digits: string[]; parts: KeyParts[] }
+interface KeyCol {
+  role: "key";
+  keys: string[];
+  digits: string[];
+  parts: KeyParts[];
+  /** Reference tokens for free-text values (3+ words, e.g. a bank narration); null for plain IDs. */
+  tokens: (RefToken[] | null)[];
+  /** 1 when the value is a plain ID (at most two words, "INV 1023"), usable as a needle in text. */
+  simple: Uint8Array;
+}
 interface AmountCol { role: "amount"; cents: Float64Array }
 interface DateCol { role: "date"; days: Float64Array }
 interface TextCol { role: "text"; texts: PreparedText[] }
@@ -90,13 +103,18 @@ function prepareColumn(table: Table, idx: number, role: ColumnRole, pair: Column
   switch (role) {
     case "key": {
       const keys = new Array<string>(n), digits = new Array<string>(n), parts = new Array<KeyParts>(n);
+      const tokens = new Array<RefToken[] | null>(n), simple = new Uint8Array(n);
       for (let r = 0; r < n; r++) {
-        const p = keyParts(raw(r));
+        const v = raw(r);
+        const p = keyParts(v);
         parts[r] = p;
         keys[r] = p.key;
         digits[r] = p.email ? "" : p.digits;
+        const words = partCount(v);
+        simple[r] = words <= 2 ? 1 : 0;
+        tokens[r] = words >= 3 ? refTokens(v) : null;
       }
-      return { role, keys, digits, parts };
+      return { role, keys, digits, parts, tokens, simple };
     }
     case "amount": {
       const cents = new Float64Array(n);
@@ -142,11 +160,12 @@ function prepareColumn(table: Table, idx: number, role: ColumnRole, pair: Column
 }
 
 function activeRows(table: Table, side: Side, config: MatchConfig): { rows: number[]; ignored: number } {
-  const ignoreRules = config.rules.filter((r) => r.kind === "ignoreIfContains" && r.side === side) as Extract<
-    MatchConfig["rules"][number],
-    { kind: "ignoreIfContains" }
-  >[];
-  const ruleCols = ignoreRules.map((r) => ({ idx: table.columns.indexOf(r.column), value: r.value.toLowerCase() }));
+  const ruleCols: { idx: number; value: string | null }[] = [];
+  for (const r of config.rules) {
+    if (r.side !== side) continue;
+    if (r.kind === "ignoreIfContains" && r.value) ruleCols.push({ idx: table.columns.indexOf(r.column), value: r.value.toLowerCase() });
+    else if (r.kind === "ignoreIfEmpty") ruleCols.push({ idx: table.columns.indexOf(r.column), value: null });
+  }
   const rows: number[] = [];
   let ignored = 0;
   for (let r = 0; r < table.rows.length; r++) {
@@ -157,7 +176,9 @@ function activeRows(table: Table, side: Side, config: MatchConfig): { rows: numb
     }
     let skip = false;
     for (const rc of ruleCols) {
-      if (rc.idx >= 0 && rc.value && cellToString(row[rc.idx]).toLowerCase().includes(rc.value)) {
+      if (rc.idx < 0) continue;
+      const text = cellToString(row[rc.idx] ?? null);
+      if (rc.value === null ? text === "" : text.toLowerCase().includes(rc.value)) {
         skip = true;
         break;
       }
@@ -213,6 +234,17 @@ interface Component {
   /** Raw measure for explanations: amount diff (cents), date diff (days), similarity. */
   detail: number;
   kind: "equal" | "close" | "different" | "missing";
+  /** Key found inside the other side's text: "a" = A's ID in B's text, "b" = B's ID in A's text. */
+  foundIn?: "a" | "b";
+}
+
+/** Whether one side's plain ID appears in the other side's free text (a narration). */
+function refBetween(A: KeyCol, ra: number, B: KeyCol, rb: number): "a" | "b" | null {
+  const tb = B.tokens[rb];
+  if (tb && A.simple[ra] && refFound(A.parts[ra], tb)) return "a";
+  const ta = A.tokens[ra];
+  if (ta && B.simple[rb] && refFound(B.parts[rb], ta)) return "b";
+  return null;
 }
 
 function allowedCents(pp: PreparedPair, x: number, y: number): number {
@@ -222,7 +254,12 @@ function allowedCents(pp: PreparedPair, x: number, y: number): number {
 function compareComponent(pp: PreparedPair, ra: number, rb: number): Component {
   const A = pp.a, B = pp.b;
   if (A.role === "key" && B.role === "key") {
-    switch (keyRelation(A.parts[ra], B.parts[rb])) {
+    const rel = keyRelation(A.parts[ra], B.parts[rb]);
+    if (rel === "different" || rel === "weak") {
+      const found = refBetween(A, ra, B, rb);
+      if (found) return { pp, score: KEY_CLOSE, detail: KEY_CLOSE, kind: "close", foundIn: found };
+    }
+    switch (rel) {
       case "missing":
         return { pp, score: null, detail: 0, kind: "missing" };
       case "equal":
@@ -315,14 +352,17 @@ function buildKeyIndex(pp: PreparedPair, rowsB: number[]) {
   const byKey = new Map<string, number[]>();
   const byDigits = new Map<string, number[]>();
   const byPhone = new Map<string, number[]>();
+  const byToken = new Map<string, number[]>();
   for (const r of rowsB) {
     const k = B.keys[r];
     if (k) push(byKey, k, r);
     const d = B.digits[r];
-    if (d) push(byDigits, d, r);
+    if (d && B.simple[r]) push(byDigits, d, r);
     if (d.length >= 10 && !B.parts[r].letters) push(byPhone, d.slice(-10), r);
+    const toks = B.tokens[r];
+    if (toks) for (const t of new Set(toks.map((x) => x.digits))) push(byToken, t, r);
   }
-  return { byKey, byDigits, byPhone };
+  return { byKey, byDigits, byPhone, byToken };
 }
 
 function push<K>(map: Map<K, number[]>, k: K, v: number) {
@@ -472,6 +512,8 @@ function describe(comps: Component[]): string {
     switch (c.pp.pair.role) {
       case "key":
         if (c.kind === "equal") parts.push(`${name} equal`);
+        else if (c.foundIn === "a") parts.push(`${c.pp.pair.a} found in ${c.pp.pair.b}`);
+        else if (c.foundIn === "b") parts.push(`${c.pp.pair.b} found in ${c.pp.pair.a}`);
         else if (c.kind === "close") parts.push(c.detail >= KEY_CLOSE ? `${name} same number` : `${name} same number, different prefix`);
         else if (c.kind === "different") parts.push(`${name} differs`);
         break;
@@ -535,7 +577,11 @@ function diffsFor(pairs: PreparedPair[], a: Table, b: Table, ra: number, rb: num
       // A value missing on one side is missing information, not a conflict; the same number
       // written differently ("INV-0012" vs "12") is expected variation.
       const rel = keyRelation(A.parts[ra], B.parts[rb]);
-      differs = rel === "different" || rel === "weak";
+      if (rel === "different" || rel === "weak") {
+        if (refBetween(A, ra, B, rb) || A.tokens[ra] || B.tokens[rb]) differs = false; // an ID vs free text is not comparable
+        else if (pp.pair.bonusOnly) differs = A.parts[ra].letters === B.parts[rb].letters; // same kind of ID, another number
+        else differs = true;
+      }
     } else if (A.role === "amount" && B.role === "amount") {
       const x = A.cents[ra], y = B.cents[rb];
       if (Number.isNaN(x) !== Number.isNaN(y)) differs = true;
@@ -551,6 +597,9 @@ function diffsFor(pairs: PreparedPair[], a: Table, b: Table, ra: number, rb: num
       // A name found word for word inside the other value (a bank narration, "Acme Traders" in
       // "NEFT CR-ACME TRADERS PVT LTD-INV1023") is the same party, not a difference.
       differs = x.sorted !== y.sorted && !(x.norm === "" || y.norm === "") && !tokensContained(x.tokens, y.tokens);
+      // A name inside a much longer description (a narration with UTRs and bank codes) that is
+      // similar enough to have matched is the same party; the rest of the text is not a difference.
+      if (differs && Math.abs(x.tokens.length - y.tokens.length) >= 3 && textSimilarity(x, y) >= pp.similarity) differs = false;
     } else if (A.role === "compare" && B.role === "compare") {
       const x = A.values[ra], y = B.values[rb];
       if (x !== y) {
@@ -564,12 +613,15 @@ function diffsFor(pairs: PreparedPair[], a: Table, b: Table, ra: number, rb: num
   return out;
 }
 
-/** Every word of the shorter token list appears in the longer one. */
+/**
+ * Every word of the shorter token list appears in the longer one. Banks cut long names short,
+ * so a word of 4+ letters also counts when one is the start of the other ("enterpr" / "enterprises").
+ */
 function tokensContained(x: string[], y: string[]): boolean {
   const [small, big] = x.length <= y.length ? [x, y] : [y, x];
   if (small.length === 0) return false;
   const set = new Set(big);
-  return small.every((t) => set.has(t));
+  return small.every((t) => set.has(t) || big.some((b) => Math.min(b.length, t.length) >= 4 && (b.startsWith(t) || t.startsWith(b))));
 }
 
 /** Names of required columns that are empty in row `r` of one side, for "why no partner" reasons. */
@@ -658,6 +710,14 @@ export function runMatch(a: Table, b: Table, config: MatchConfig, onProgress?: P
           if (same && same.length <= DIGIT_POSTING_LIMIT) for (const r of same) cands.add(r);
         }
         if (d.length >= 10 && !A.parts[ra].letters) for (const r of keyIdx[k].byPhone.get(d.slice(-10)) ?? []) cands.add(r);
+        // References inside free text, in either direction (an invoice number in a bank narration).
+        const lookup = (map: Map<string, number[]>, digits: string) => {
+          const hits = map.get(digits);
+          if (hits && hits.length <= DIGIT_POSTING_LIMIT) for (const r of hits) cands.add(r);
+        };
+        if (d && A.simple[ra]) lookup(keyIdx[k].byToken, d);
+        const toks = A.tokens[ra];
+        if (toks) for (const t of toks) lookup(keyIdx[k].byDigits, t.digits);
       });
     }
     if (!exactKey) {
@@ -883,7 +943,9 @@ function findGroups(
   if (groupKeys) {
     for (const r of free) {
       if (groupKeys.keys[r]) push(byKey, "k" + groupKeys.keys[r], r);
-      if (groupKeys.digits[r].length >= 3) push(byKey, "d" + groupKeys.digits[r], r);
+      if (groupKeys.digits[r].length >= 3 && groupKeys.simple[r]) push(byKey, "d" + groupKeys.digits[r], r);
+      const toks = groupKeys.tokens[r];
+      if (toks) for (const d of new Set(toks.map((x) => x.digits))) push(byKey, "t" + d, r);
     }
   }
 
@@ -907,9 +969,16 @@ function findGroups(
     const simCache = new Map<string, number>();
     const inPool = new Set<number>();
     const keyed = new Set<number>();
-    if (targetKeys) {
-      for (const r of byKey.get("k" + targetKeys.keys[t]) ?? []) keyed.add(r);
-      if (targetKeys.digits[t].length >= 3) for (const r of byKey.get("d" + targetKeys.digits[t]) ?? []) keyed.add(r);
+    if (targetKeys && groupKeys) {
+      if (targetKeys.keys[t]) for (const r of byKey.get("k" + targetKeys.keys[t]) ?? []) keyed.add(r);
+      if (targetKeys.simple[t] && targetKeys.digits[t].length >= 3) {
+        for (const r of byKey.get("d" + targetKeys.digits[t]) ?? []) keyed.add(r);
+        // The target's ID quoted in group rows' text ("…INV 1765…" on both instalments).
+        for (const r of byKey.get("t" + targetKeys.digits[t]) ?? []) if (refFound(targetKeys.parts[t], groupKeys.tokens[r]!)) keyed.add(r);
+      }
+      // Group rows' IDs quoted in the target's text ("Bills 1001,1002").
+      const toks = targetKeys.tokens[t];
+      if (toks) for (const tok of toks) for (const r of byKey.get("d" + tok.digits) ?? []) if (refFound(groupKeys.parts[r], toks)) keyed.add(r);
     }
     const consider = (r: number) => {
       if (groupUsed.has(r) || inPool.has(r)) return;

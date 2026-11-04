@@ -50,8 +50,18 @@ export function PairsEditor({ config, onChange, columnsA, columnsB, labelA, labe
   const setRule = (i: number, r: Rule) => onChange({ ...config, rules: config.rules.map((x, j) => (j === i ? r : x)) });
   const addRule = (kind: Rule["kind"]) => {
     const col = columnsA[0]?.name ?? "";
-    const r: Rule = kind === "stripPrefix" ? { kind, side: "a", column: col, prefix: "" } : { kind, side: "a", column: col, value: "" };
+    const r: Rule =
+      kind === "stripPrefix"
+        ? { kind, side: "a", column: col, prefix: "" }
+        : kind === "ignoreIfContains"
+          ? { kind, side: "a", column: col, value: "" }
+          : { kind, side: "a", column: col };
     onChange({ ...config, rules: [...config.rules, r] });
+  };
+  const RULE_LABEL: Record<Rule["kind"], [string, string]> = {
+    stripPrefix: ["Remove prefix", "prefix"],
+    ignoreIfContains: ["Ignore rows where", "contains"],
+    ignoreIfEmpty: ["Ignore rows where", "is empty"],
   };
   const colsFor = (side: Side) => (side === "a" ? columnsA : columnsB);
 
@@ -203,7 +213,7 @@ export function PairsEditor({ config, onChange, columnsA, columnsB, labelA, labe
         <ul className="mt-3 space-y-2">
           {config.rules.map((r, i) => (
             <li key={i} className="flex flex-wrap items-center gap-2">
-              <span className="text-xs text-muted">{r.kind === "stripPrefix" ? "Remove prefix" : "Ignore rows where"}</span>
+              <span className="text-xs text-muted">{RULE_LABEL[r.kind][0]}</span>
               <Select aria-label="Side" value={r.side} onChange={(e) => setRule(i, { ...r, side: e.target.value as Side, column: colsFor(e.target.value as Side)[0]?.name ?? "" })}>
                 <option value="a">{labelA}</option>
                 <option value="b">{labelB}</option>
@@ -213,13 +223,15 @@ export function PairsEditor({ config, onChange, columnsA, columnsB, labelA, labe
                   <option key={c.name}>{c.name}</option>
                 ))}
               </Select>
-              <span className="text-xs text-muted">{r.kind === "stripPrefix" ? "prefix" : "contains"}</span>
-              <input
-                aria-label="Text"
-                className="w-36 rounded-md border border-line bg-surface px-2 py-1 text-sm"
-                value={r.kind === "stripPrefix" ? r.prefix : r.value}
-                onChange={(e) => setRule(i, r.kind === "stripPrefix" ? { ...r, prefix: e.target.value } : { ...r, value: e.target.value })}
-              />
+              <span className="text-xs text-muted">{RULE_LABEL[r.kind][1]}</span>
+              {r.kind !== "ignoreIfEmpty" ? (
+                <input
+                  aria-label="Text"
+                  className="w-36 rounded-md border border-line bg-surface px-2 py-1 text-sm"
+                  value={r.kind === "stripPrefix" ? r.prefix : r.value}
+                  onChange={(e) => setRule(i, r.kind === "stripPrefix" ? { ...r, prefix: e.target.value } : { ...r, value: e.target.value })}
+                />
+              ) : null}
               <Button variant="danger" className="!px-2 !py-1 text-xs" onClick={() => onChange({ ...config, rules: config.rules.filter((_, j) => j !== i) })}>
                 Remove
               </Button>
@@ -228,7 +240,8 @@ export function PairsEditor({ config, onChange, columnsA, columnsB, labelA, labe
         </ul>
         <div className="mt-2 flex flex-wrap gap-2">
           <Button onClick={() => addRule("stripPrefix")}>+ Remove a prefix</Button>
-          <Button onClick={() => addRule("ignoreIfContains")}>+ Ignore some rows</Button>
+          <Button onClick={() => addRule("ignoreIfContains")}>+ Ignore rows containing…</Button>
+          <Button onClick={() => addRule("ignoreIfEmpty")}>+ Ignore rows with an empty cell</Button>
         </div>
       </details>
     </div>

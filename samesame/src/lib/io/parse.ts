@@ -11,6 +11,7 @@
  */
 import Papa from "papaparse";
 import readXlsxFile from "read-excel-file/web-worker";
+import { addDerivedColumns } from "../engine/derive";
 import type { Cell, Table } from "../engine/types";
 import { CfbError, isCfb } from "./cfb";
 import { readHtmlTables, readSpreadsheetMl, sniffText } from "./markup";
@@ -112,8 +113,9 @@ function toWorkbook(fileName: string, format: string, sheets: { name: string; ro
   const out: ParsedWorkbook = { fileName, format, sheets: [] };
   for (const s of sheets) {
     if (!s.rows.length) continue;
-    const { table, headerRow } = rowsToTable(fileName, s.rows);
-    if (table.columns.length === 0) continue;
+    const { table: raw, headerRow } = rowsToTable(fileName, s.rows);
+    if (raw.columns.length === 0) continue;
+    const { table } = addDerivedColumns(raw);
     out.sheets.push({ name: s.name, table, headerRow, ...(s.hidden ? { hidden: true } : {}) });
   }
   if (out.sheets.length === 0) throw new UnsupportedFileError(`${fileName} has no data.`);

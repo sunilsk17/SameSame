@@ -189,6 +189,113 @@ export function invoicesAndPayments(n: number, seed = 1, typoRate = 0.15): Fixtu
   };
 }
 
+// ------------------------------------------------------------------ invoices and a bank statement
+
+const IFSC = ["HDFC", "ICIC", "SBIN", "UTIB", "KKBK", "YESB", "PUNB", "BARB"];
+
+/** How an invoice number shows up when a customer types it into a payment. */
+function refInNarration(r: Rng, no: number): string {
+  return r.pick([`INV${no}`, `INV ${no}`, `INV-${no}`, `INV/${no}`, `${no}`]);
+}
+
+/** A bank narration for money received, in the styles Indian banks use. */
+function creditNarration(r: Rng, payer: string, refs: string[]): string {
+  const name = payer.toUpperCase().replace(/[^A-Z0-9 &]/g, "").slice(0, 28);
+  const ref = refs.length ? refs.join(" ") : "";
+  const utr = `${r.int(100000, 999999)}${r.int(100000, 999999)}`;
+  switch (r.int(0, 3)) {
+    case 0:
+      return `NEFT CR-${r.pick(IFSC)}0${r.int(100000, 999999)}-${name}${ref ? "-" + ref : ""}-N${r.int(10, 99)}${r.int(10000000, 99999999)}`;
+    case 1:
+      return `UPI/${utr}/${name}/${r.pick(["okaxis", "oksbi", "ybl", "paytm"])}${ref ? "/" + ref : ""}`;
+    case 2:
+      return `IMPS-${utr}-${name}-${r.pick(IFSC)}-XXXXXXXX${r.int(1000, 9999)}${ref ? "-" + ref : ""}`;
+    default:
+      return `RTGS CR-${r.pick(IFSC)}R5${r.int(10000000, 99999999)}${r.int(1000, 9999)}-${name}${ref ? " " + ref : ""}`;
+  }
+}
+
+function debitNarration(r: Rng): string {
+  return r.pick([
+    () => `ATW-${r.int(400000, 499999)}XXXXXX${r.int(1000, 9999)}-S1ANMU${r.int(10, 99)}-MUMBAI`,
+    () => `NEFT DR-${r.pick(IFSC)}0${r.int(100000, 999999)}-${r.pick(["SALARY", "RENT", "VENDOR"])} ${r.pick(LAST).toUpperCase()}`,
+    () => `POS ${r.int(400000, 499999)}XXXXXX${r.int(1000, 9999)} ${r.pick(["AMAZON", "SWIGGY", "DMART", "IRCTC"])}`,
+    () => `CHQ PAID-MICR INWARD CLEARING-${String(r.int(1, 999999)).padStart(6, "0")}`,
+    () => `GST PAYMENT CHALLAN ${r.int(10000000, 99999999)}`,
+  ])();
+}
+
+/**
+ * Invoices against a raw bank statement (HDFC-style columns), the hardest common case:
+ * references only inside narrations and only sometimes, payer names inside narrations,
+ * UTRs, IFSC codes and masked account numbers as noise, withdrawals mixed in, round amounts.
+ */
+export function invoicesAndBankStatement(n: number, seed = 5, typoRate = 0.1): Fixture {
+  const r = rng(seed);
+  const inv: Cell[][] = [];
+  const lines: { day: number; narration: string; ref: string; out: number; in: number }[] = [];
+  const truth: TruthLink[] = [];
+  const customers = Array.from({ length: Math.max(8, Math.floor(n / 4)) }, () => companyName(r));
+  let invNo = 2001;
+  const newInvoice = (customer: string, day: number) => {
+    const cents = amountCents(r);
+    inv.push([`INV-${invNo}`, customer, fmtDMY(day), fmtINR(cents)]);
+    return { row: inv.length - 1, no: invNo++, cents };
+  };
+  const credit = (customer: string, day: number, cents: number, refs: string[]) => {
+    lines.push({ day, narration: creditNarration(r, noisyName(r, customer, typoRate), refs), ref: `${r.int(100000000, 999999999)}`, out: 0, in: cents });
+    return lines.length - 1;
+  };
+  while (inv.length < n) {
+    const customer = r.pick(customers);
+    const day = BASE_DAY + r.int(0, 90);
+    const roll = r.next();
+    if (roll < 0.65) {
+      const x = newInvoice(customer, day);
+      const b = credit(customer, day + r.int(0, 20), x.cents, r.chance(0.6) ? [refInNarration(r, x.no)] : []);
+      truth.push({ aRows: [x.row], bRows: [b] });
+    } else if (roll < 0.75) {
+      const k = r.int(2, 3);
+      const xs = Array.from({ length: k }, (_, i) => newInvoice(customer, day + i));
+      const b = credit(customer, day + r.int(5, 20), xs.reduce((s, x) => s + x.cents, 0), r.chance(0.5) ? xs.map((x) => `INV${x.no}`) : []);
+      truth.push({ aRows: xs.map((x) => x.row), bRows: [b] });
+    } else if (roll < 0.82) {
+      const x = newInvoice(customer, day);
+      const first = Math.round(x.cents * r.pick([0.4, 0.5, 0.6]));
+      const b1 = credit(customer, day + r.int(0, 10), first, r.chance(0.6) ? [refInNarration(r, x.no)] : []);
+      const b2 = credit(customer, day + r.int(11, 30), x.cents - first, r.chance(0.6) ? [refInNarration(r, x.no)] : []);
+      truth.push({ aRows: [x.row], bRows: [b1, b2].sort((p, q) => p - q) });
+    } else {
+      newInvoice(customer, day); // unpaid
+    }
+  }
+  // Withdrawals and unrelated credits (interest, refunds from suppliers).
+  for (let i = 0, extra = Math.floor(n * 0.35); i < extra; i++) {
+    lines.push({ day: BASE_DAY + r.int(0, 110), narration: debitNarration(r), ref: `${r.int(100000, 999999)}`, out: amountCents(r), in: 0 });
+  }
+  for (let i = 0, extra = Math.max(1, Math.floor(n * 0.03)); i < extra; i++) {
+    lines.push({ day: BASE_DAY + r.int(0, 110), narration: r.pick(["INT CREDIT", `REFUND ${r.pick(CO_A).toUpperCase()} TRADERS`]), ref: "", out: 0, in: amountCents(r) });
+  }
+  // A statement is in date order.
+  const order = lines.map((_, i) => i).sort((x, y) => lines[x].day - lines[y].day || x - y);
+  const newIndex = new Array<number>(order.length);
+  order.forEach((old, pos) => (newIndex[old] = pos));
+  for (const t of truth) t.bRows = t.bRows.map((x) => newIndex[x]).sort((x, y) => x - y);
+  let balance = 50_000_000;
+  const rows: Cell[][] = order.map((i) => {
+    const l = lines[i];
+    balance += l.in - l.out;
+    const d = new Date(l.day * 86_400_000);
+    const short = `${String(d.getUTCDate()).padStart(2, "0")}/${String(d.getUTCMonth() + 1).padStart(2, "0")}/${String(d.getUTCFullYear()).slice(2)}`;
+    return [short, l.narration, l.ref, short, l.out ? fmtINR(l.out) : "", l.in ? fmtINR(l.in) : "", fmtINR(balance)];
+  });
+  return {
+    a: { name: "invoices.csv", columns: ["Invoice No", "Customer", "Invoice Date", "Amount"], rows: inv },
+    b: { name: "statement.csv", columns: ["Date", "Narration", "Chq./Ref.No.", "Value Dt", "Withdrawal Amt.", "Deposit Amt.", "Closing Balance"], rows },
+    truth,
+  };
+}
+
 // ------------------------------------------------------------------ orders and payouts
 
 export function ordersAndPayouts(n: number, seed = 2): Fixture {

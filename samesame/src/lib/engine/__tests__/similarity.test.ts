@@ -49,3 +49,20 @@ describe("similarity", () => {
     expect(dice(bigrams("a"), bigrams("ab"))).toBe(0);
   });
 });
+
+describe("names inside longer descriptions", () => {
+  const prep = (s: string) => {
+    const norm = normalizeText(s);
+    const tokens = textTokens(norm);
+    return { norm, tokens, sorted: tokens.slice().sort().join(" ") };
+  };
+  it("finds a misspelt name inside a bank narration", () => {
+    expect(textSimilarity(prep("Silver Motors Ltd"), prep("NEFT CR-SBIN0479834-SILVER MOOTORS-INV2089-N4941284104"))).toBeGreaterThan(0.85);
+  });
+  it("does not find a different name", () => {
+    expect(textSimilarity(prep("Golden Motors Ltd"), prep("NEFT CR-SBIN0479834-SILVER MOOTORS-INV2089-N4941284104"))).toBeLessThan(0.8);
+  });
+  it("ignores a dropped Enterprises suffix", () => {
+    expect(textSimilarity(prep("Sunrise National Engineering Enterprises"), prep("UPI/270261113340/SUNRISE NATIONAL ENGINEERING/ybl/2205"))).toBeGreaterThanOrEqual(0.95);
+  });
+});

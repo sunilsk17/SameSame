@@ -163,5 +163,16 @@ export function textSimilarity(a: PreparedText, b: PreparedText, floor = 0.4): n
       best = Math.max(best, setScore * 0.95);
     }
   }
+  // A name inside a longer description (a bank narration "NEFT CR-…-SILVER MOOTORS-INV2089-…"):
+  // compare the name with every run of the same number of consecutive words, forgiving typos.
+  const [s, l] = a.tokens.length <= b.tokens.length ? [a, b] : [b, a];
+  const k = s.tokens.length;
+  if (k >= 2 && l.tokens.length - k >= 2 && best < 0.95) {
+    const needle = s.tokens.join(" ");
+    for (let i = 0; i + k <= l.tokens.length; i++) {
+      const w = ratio(needle, l.tokens.slice(i, i + k).join(" "), floor) * 0.95;
+      if (w > best) best = w;
+    }
+  }
   return best;
 }

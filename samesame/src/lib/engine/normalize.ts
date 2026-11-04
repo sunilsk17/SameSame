@@ -26,6 +26,8 @@ export function isEmpty(v: Cell): boolean {
 const STOPWORDS = new Set([
   "the", "and", "of", "ltd", "limited", "pvt", "private", "inc", "incorporated", "llc", "llp",
   "co", "corp", "corporation", "company", "plc", "gmbh", "mr", "mrs", "ms", "miss", "dr", "shri", "smt",
+  // Often dropped or cut short by banks and gateways: "Ganesh Textiles Enterprises" → "GANESH TEXTILES ENT".
+  "enterprises", "enterprise", "ent",
 ]);
 
 /** Lowercase, strip accents and punctuation, collapse spaces. */
@@ -117,6 +119,68 @@ export function keyRelation(x: KeyParts, y: KeyParts): KeyRelation {
     return "close";
   }
   return "different";
+}
+
+/** A reference-like token found in free text, split into letters and digits (no leading zeros). */
+export interface RefToken {
+  letters: string;
+  digits: string;
+  /** Digit count including leading zeros. */
+  raw: number;
+}
+
+/** Number of letter/digit runs in a value: "INV 1023" = 2, "NEFT CR-ACME-INV1023" = 4. */
+export function partCount(v: Cell): number {
+  const s = cellToString(v);
+  if (!s) return 0;
+  return s.split(/[^\p{L}\p{N}]+/u).filter(Boolean).length;
+}
+
+/**
+ * Reference-like tokens in free text such as a bank narration:
+ * "NEFT CR-HDFC0001234-ACME-INV 1023" → HDFC/1234, INV/1023, 1023.
+ * A word made only of letters is joined to a number that follows it ("INV 1023" → INV/1023),
+ * and the number is also kept on its own. Only tokens with at least two digits are kept.
+ */
+export function refTokens(v: Cell): RefToken[] {
+  const parts = cellToString(v).normalize("NFKC").toUpperCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const out: RefToken[] = [];
+  const add = (letters: string, rawDigits: string) => {
+    if (rawDigits.length < 2) return;
+    out.push({ letters, digits: rawDigits.replace(/^0+/, ""), raw: rawDigits.length });
+  };
+  for (let i = 0; i < parts.length; i++) {
+    const p = parts[i];
+    const d = p.replace(/\D+/g, "");
+    const l = p.replace(/\p{N}+/gu, "");
+    add(l, d);
+    if (d === p && i > 0) {
+      const prev = parts[i - 1];
+      if (!/\p{N}/u.test(prev)) add(prev, d); // "INV" "1023" → INV/1023
+    }
+  }
+  return out;
+}
+
+/**
+ * True when identifier `x` appears among `tokens` taken from another value's text.
+ * Guards against false hits from the other numbers in a narration:
+ * - same letters and same number: always ("INV-0012" in "... INV 12 ...")
+ * - otherwise the number needs 3+ digits (4+ including leading zeros), and either the token is
+ *   a bare number ("Bills 1001,1002"), or both have letters and one prefix contains the other.
+ *   A bare-number key never matches inside a lettered token, so "1234" is not found in the
+ *   IFSC code "HDFC0001234" or in a masked account "XXXX1234".
+ */
+export function refFound(x: KeyParts, tokens: RefToken[]): boolean {
+  if (!x.digits || x.email) return false;
+  for (const t of tokens) {
+    if (t.digits !== x.digits) continue;
+    if (x.letters && t.letters === x.letters) return true;
+    if (x.digits.length < 3 || Math.max(x.rawDigits, t.raw) < 4) continue;
+    if (!t.letters) return true;
+    if (x.letters && (t.letters.includes(x.letters) || x.letters.includes(t.letters))) return true;
+  }
+  return false;
 }
 
 // ---------------------------------------------------------------- amounts

@@ -3,6 +3,7 @@ export { runMatch, ENGINE_VERSION, DEFAULT_MATCH_THRESHOLD, DEFAULT_REVIEW_THRES
 export { profileTable, suggestPairs, normalizeHeader } from "./profile";
 export { PRESETS, PRESET_ORDER, type PresetDef } from "./presets";
 export { autoConfig } from "./config";
+export { addDerivedColumns, findSplitAmounts, derivedName } from "./derive";
 export {
   parseAmount,
   parseDate,

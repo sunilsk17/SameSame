@@ -2,12 +2,17 @@ import {
   cellToString,
   inferDateOrder,
   keyDigits,
+  keyParts,
   normalizeKey,
   normalizeText,
   parseAmount,
   parseDate,
+  partCount,
+  refFound,
+  refTokens,
   textTokens,
   toCents,
+  type RefToken,
 } from "./normalize";
 import { PRESETS } from "./presets";
 import { ratio } from "./similarity";
@@ -196,6 +201,39 @@ function valueOverlap(a: Table, ia: number, b: Table, ib: number, role: ColumnRo
   }
 }
 
+/**
+ * Share of one table's plain IDs (with digits) that appear inside the other table's free text,
+ * e.g. invoice numbers quoted in bank narrations. 0 when the text column is not free text.
+ */
+export function refOverlap(keyTable: Table, ki: number, textTable: Table, ti: number): number {
+  const byDigits = new Map<string, RefToken[]>();
+  let textRows = 0, longRows = 0;
+  for (const row of textTable.rows) {
+    const v = row[ti] ?? null;
+    if (cellToString(v) === "") continue;
+    if (++textRows > 20000) break;
+    if (partCount(v) < 3) continue;
+    longRows++;
+    for (const t of refTokens(v)) {
+      const list = byDigits.get(t.digits);
+      if (list) {
+        if (list.length < 50) list.push(t);
+      } else byDigits.set(t.digits, [t]);
+    }
+  }
+  if (textRows === 0 || longRows / Math.min(textRows, 20000) < 0.5) return 0;
+  let sampled = 0, found = 0;
+  for (const row of keyTable.rows) {
+    const v = row[ki] ?? null;
+    if (partCount(v) === 0 || partCount(v) > 2) continue;
+    const p = keyParts(v);
+    if (!p.digits || p.email) continue;
+    if (++sampled > SAMPLE) break;
+    if (refFound(p, byDigits.get(p.digits) ?? [])) found++;
+  }
+  return sampled ? found / Math.min(sampled, SAMPLE) : 0;
+}
+
 const ROLE_ORDER: ColumnRole[] = ["key", "amount", "date", "text", "compare"];
 
 /**
@@ -221,7 +259,8 @@ export function suggestPairs(a: Table, pa: TableProfile, b: Table, pb: TableProf
 
   if (presetId === "versions") return suggestVersionPairs(a, pa, b, pb).map(withDefaults);
 
-  interface Cand { pair: ColumnPair; score: number }
+  /** textSide: for an ID found inside the other file's free text, which side holds the text. */
+  interface Cand { pair: ColumnPair; score: number; textSide?: "a" | "b" }
   const cands: Cand[] = [];
   for (const ca of pa.columns) {
     if (ca.kind === "empty") continue;
@@ -241,16 +280,48 @@ export function suggestPairs(a: Table, pa: TableProfile, b: Table, pb: TableProf
       cands.push({ pair: { a: ca.name, b: cb.name, role }, score });
     }
   }
+  // IDs from one file quoted inside the other file's free text (invoice numbers in bank narrations).
+  if (preset.limits.key > 0) {
+    for (const ca of pa.columns) {
+      for (const cb of pb.columns) {
+        let o = 0, textSide: "a" | "b";
+        if (ca.kind === "key" && cb.kind === "text") {
+          o = refOverlap(a, ca.index, b, cb.index);
+          textSide = "b";
+        } else if (ca.kind === "text" && cb.kind === "key") {
+          o = refOverlap(b, cb.index, a, ca.index);
+          textSide = "a";
+        } else continue;
+        if (o >= 0.15) cands.push({ pair: { a: ca.name, b: cb.name, role: "key" }, score: 0.1 + 0.6 * o, textSide });
+      }
+    }
+  }
   cands.sort((x, y) => y.score - x.score || x.pair.a.localeCompare(y.pair.a) || x.pair.b.localeCompare(y.pair.b));
-  const usedA = new Set<string>(), usedB = new Set<string>();
+  // Column → the role it is used for. A free-text column can hold both the party name (text pair)
+  // and quoted references (a key pair "found in" it), so those two may share a column.
+  const usedA = new Map<string, ColumnRole>(), usedB = new Map<string, ColumnRole>();
+  const refText = new Set<string>();
+  const refPairs = new Set<ColumnPair>();
   const counts: Record<string, number> = {};
   const chosen: ColumnPair[] = [];
   for (const c of cands) {
     const role = c.pair.role as Exclude<ColumnRole, "compare">;
-    if (usedA.has(c.pair.a) || usedB.has(c.pair.b)) continue;
     if ((counts[role] ?? 0) >= preset.limits[role]) continue;
-    usedA.add(c.pair.a);
-    usedB.add(c.pair.b);
+    if (c.textSide) {
+      const [keyUsed, keyCol, textUsed, textCol] =
+        c.textSide === "b" ? [usedA, c.pair.a, usedB, c.pair.b] : [usedB, c.pair.b, usedA, c.pair.a];
+      if (keyUsed.has(keyCol) || refText.has(c.textSide + ":" + textCol)) continue;
+      if (textUsed.has(textCol) && textUsed.get(textCol) !== "text") continue;
+      keyUsed.set(keyCol, "key");
+      refText.add(c.textSide + ":" + textCol);
+      refPairs.add(c.pair);
+    } else {
+      const sharedA = role === "text" && refText.has("a:" + c.pair.a);
+      const sharedB = role === "text" && refText.has("b:" + c.pair.b);
+      if ((usedA.has(c.pair.a) && !sharedA) || (usedB.has(c.pair.b) && !sharedB)) continue;
+      if (!usedA.has(c.pair.a)) usedA.set(c.pair.a, role);
+      if (!usedB.has(c.pair.b)) usedB.set(c.pair.b, role);
+    }
     counts[role] = (counts[role] ?? 0) + 1;
     chosen.push(c.pair);
   }
@@ -261,7 +332,8 @@ export function suggestPairs(a: Table, pa: TableProfile, b: Table, pb: TableProf
     if (ta && tb) chosen.push({ a: ta.name, b: tb.name, role: "text" });
   }
   chosen.sort((x, y) => ROLE_ORDER.indexOf(x.role) - ROLE_ORDER.indexOf(y.role));
-  return chosen.map(withDefaults);
+  // An ID found in free text only ever counts as evidence for a match, never against it.
+  return chosen.map((p) => (refPairs.has(p) ? { ...withDefaults(p), bonusOnly: true } : withDefaults(p)));
 }
 
 function suggestVersionPairs(a: Table, pa: TableProfile, b: Table, pb: TableProfile): ColumnPair[] {

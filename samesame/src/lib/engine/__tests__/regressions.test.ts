@@ -118,3 +118,71 @@ describe("B5: a required value that is empty cannot match", () => {
     expect(res.rows[1].reason).toContain("Deposit is empty");
   });
 });
+
+describe("C6: ignore rows where a column is empty", () => {
+  it("leaves out withdrawals when matching deposits", () => {
+    const a: Table = { name: "a", columns: ["Amount"], rows: [["500"], ["700"]] };
+    const b: Table = { name: "b", columns: ["Withdrawal", "Deposit"], rows: [["500", ""], ["", "700"], ["", "500"]] };
+    const config: MatchConfig = {
+      preset: "payments-invoices",
+      pairs: [{ a: "Amount", b: "Deposit", role: "amount", tolerance: { abs: 0 }, required: true }],
+      groups: null,
+      rules: [{ kind: "ignoreIfEmpty", side: "b", column: "Deposit" }],
+    };
+    const res = runMatch(a, b, config);
+    expect(res.summary).toMatchObject({ ignored_b: 1, only_a: 0, only_b: 0 });
+  });
+});
+
+describe("C2: references inside free text", () => {
+  const inv: Table = {
+    name: "inv",
+    columns: ["Invoice No", "Amount"],
+    rows: [["INV-1023", "5,000.00"], ["INV-1024", "5,000.00"], ["1234", "5,000.00"], ["INV-0012", "7,000.00"]],
+  };
+  const bank: Table = {
+    name: "bank",
+    columns: ["Narration", "Deposit"],
+    rows: [
+      ["UPI/612345678901/BRIGHT FOODS/okaxis/INV 1024", "5,000.00"],
+      ["NEFT CR-HDFC0001234-ACME TRADERS-XXXXXXXX1023", "5,000.00"], // IFSC and masked account: not references
+      ["NEFT CR-ICIC0000456-NOVA STUDIOS-PAYMENT FOR INV 12", "7,000.00"],
+    ],
+  };
+  const config: MatchConfig = {
+    preset: "payments-invoices",
+    pairs: [
+      { a: "Invoice No", b: "Narration", role: "key", bonusOnly: true },
+      { a: "Amount", b: "Deposit", role: "amount", tolerance: { abs: 1 }, required: true },
+    ],
+    groups: null,
+    rules: [],
+  };
+  const res = runMatch(inv, bank, config);
+  const reasonOf = (a: number) => res.rows.find((r) => r.aRows[0] === a)?.reason ?? "";
+
+  it("uses an invoice number quoted in a narration", () => {
+    const r = res.rows.find((x) => x.bRows[0] === 0)!;
+    expect(r.aRows).toEqual([1]);
+    expect(r.bucket).toBe("matched");
+    expect(r.reason).toContain("Invoice No found in Narration");
+  });
+  it("finds a short number with the same prefix (INV-0012 in 'INV 12')", () => {
+    expect(reasonOf(3)).toContain("Invoice No found in Narration");
+  });
+  it("does not treat digits inside an IFSC code or a masked account as a reference", () => {
+    expect(reasonOf(2)).not.toContain("found in");
+    expect(reasonOf(0)).not.toContain("found in");
+  });
+  it("suggests the narration as both reference and name source", async () => {
+    const { autoConfig } = await import("../index");
+    const a: Table = { name: "a", columns: ["Invoice No", "Customer", "Amount"], rows: [] };
+    const b: Table = { name: "b", columns: ["Narration", "Deposit Amt."], rows: [] };
+    for (let i = 0; i < 40; i++) {
+      a.rows.push([`INV-${2000 + i}`, `Customer ${String.fromCharCode(65 + (i % 26))}${i} Traders`, `${1000 + i * 17}.00`]);
+      b.rows.push([`NEFT CR-HDFC000${1000 + i}-CUSTOMER ${String.fromCharCode(65 + (i % 26))}${i} TRADERS-INV${2000 + i}-N${90000 + i}`, `${1000 + i * 17}.00`]);
+    }
+    const pairs = autoConfig(a, b, "payments-invoices").pairs.map((p) => `${p.a}|${p.b}|${p.role}${p.bonusOnly ? "|bonus" : ""}`);
+    expect(pairs).toEqual(["Invoice No|Narration|key|bonus", "Amount|Deposit Amt.|amount", "Customer|Narration|text"]);
+  });
+});
