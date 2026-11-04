@@ -13,7 +13,9 @@
     "test:watch": "vitest",
     "bench": "tsx scripts/bench.ts",
     "samples": "tsx scripts/generate-samples.ts",
-    "e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "check": "npm run typecheck && npm test && npm run build && playwright test",
+    "samples:check": "tsx scripts/check-samples.ts"
   },
   "engines": {
     "node": ">=22.12"
