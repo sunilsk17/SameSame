@@ -15,6 +15,10 @@ export interface PresetDef {
   groups: GroupOptions | null;
   matchThreshold: number;
   reviewThreshold: number;
+  /** Amount pairs must agree on direction (money in ↔ money in). */
+  matchSign?: boolean;
+  /** Prefer a derived net amount (from Debit/Credit columns) over a one-directional column. */
+  preferNetAmount?: boolean;
 }
 
 export const PRESETS: Record<PresetId, PresetDef> = {
@@ -31,6 +35,22 @@ export const PRESETS: Record<PresetId, PresetDef> = {
     groups: null,
     matchThreshold: 0.85,
     reviewThreshold: 0.6,
+  },
+  "bank-reconciliation": {
+    id: "bank-reconciliation",
+    title: "Reconcile books with the bank",
+    blurb: "Match your cash book or bank ledger with the bank statement, including cheques that clear later and batch deposits.",
+    labelA: "Books",
+    labelB: "Bank statement",
+    limits: { key: 1, amount: 1, date: 1, text: 1 },
+    tolerance: { amount: { abs: 0, pct: 0 }, date: { days: 10 }, text: { similarity: 0.8 } },
+    required: { amount: true },
+    bonusOnly: { key: true },
+    groups: { side: "both", maxSize: 6, anyParty: true },
+    matchThreshold: 0.82,
+    reviewThreshold: 0.6,
+    matchSign: true,
+    preferNetAmount: true,
   },
   "payments-invoices": {
     id: "payments-invoices",
@@ -90,4 +110,4 @@ export const PRESETS: Record<PresetId, PresetDef> = {
   },
 };
 
-export const PRESET_ORDER: PresetId[] = ["payments-invoices", "payouts-orders", "missing-rows", "names", "versions"];
+export const PRESET_ORDER: PresetId[] = ["payments-invoices", "bank-reconciliation", "payouts-orders", "missing-rows", "names", "versions"];

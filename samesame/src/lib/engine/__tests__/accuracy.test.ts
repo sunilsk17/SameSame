@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { autoConfig, runMatch } from "../index";
 import { evaluate } from "../../fixtures/evaluate";
 import { addDerivedColumns } from "../derive";
-import { invoicesAndBankStatement, invoicesAndPayments, ordersAndPayouts, registrationsAndPayments, twoVersions } from "../../fixtures/generate";
+import { booksAndBank, invoicesAndBankStatement, invoicesAndPayments, ordersAndPayouts, registrationsAndPayments, twoVersions } from "../../fixtures/generate";
 
 // Launch acceptance criteria: 1:1 precision >= 0.98 and recall >= 0.95; grouped precision >= 0.95.
 describe("accuracy on generated data with known answers", () => {
@@ -31,6 +31,26 @@ describe("accuracy on generated data with known answers", () => {
     expect(acc.groupPrecision).toBeGreaterThanOrEqual(0.95);
     expect(acc.groupRecall).toBeGreaterThanOrEqual(0.9);
     expect(acc.overallRecall).toBeGreaterThanOrEqual(0.97);
+  });
+
+  it("bank-reconciliation: books against the bank statement", () => {
+    const fx = booksAndBank(2000, 16);
+    const a = addDerivedColumns(fx.a).table, b = addDerivedColumns(fx.b).table;
+    const config = autoConfig(a, b, "bank-reconciliation");
+    const amount = config.pairs.find((p) => p.role === "amount")!;
+    expect(amount).toMatchObject({ a: "Net amount (Credit − Debit)", b: "Net amount (Credit − Debit)", matchSign: true });
+    const res = runMatch(a, b, config);
+    expect(res.notes.join(" ")).toMatch(/opposite signs/);
+    const acc = evaluate(res, fx.truth);
+    expect(acc.pairPrecision).toBeGreaterThanOrEqual(0.99);
+    expect(acc.pairRecall).toBeGreaterThanOrEqual(0.98);
+    expect(acc.groupPrecision).toBeGreaterThanOrEqual(0.97);
+    expect(acc.groupRecall).toBeGreaterThanOrEqual(0.9);
+    // A refund of the same amount is never paired with the original receipt.
+    for (const r of res.rows.filter((x) => x.bucket === "matched" || x.bucket === "matched_diff")) {
+      const x = a.rows[r.aRows[0]].at(-1) as number, y = b.rows[r.bRows[0]].at(-1) as number;
+      expect(Math.sign(x)).toBe(-Math.sign(y));
+    }
   });
 
   it("keeps 20,000 x 20,000 keyed matching fast", () => {

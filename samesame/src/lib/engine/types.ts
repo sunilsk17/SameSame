@@ -58,10 +58,17 @@ export interface ColumnPair {
   bonusOnly?: boolean;
   /** How to read ambiguous dates like 03/04/2026. "auto" infers it from the data. */
   dateOrder?: DateOrder;
+  /**
+   * Amount pairs: money in must pair with money in. The engine learns whether the two files
+   * record a direction with the same sign or opposite signs (books "Debit" = bank "Credit")
+   * from confident matches, then rules out pairs whose directions disagree.
+   */
+  matchSign?: boolean;
 }
 
 export type PresetId =
   | "missing-rows"
+  | "bank-reconciliation"
   | "payments-invoices"
   | "payouts-orders"
   | "names"
@@ -84,6 +91,11 @@ export interface GroupOptions {
   side: Side | "both";
   /** Largest number of rows in a group (2..8). */
   maxSize: number;
+  /**
+   * Rows of one group may belong to different parties (a bank's batch deposit of several
+   * customers' cheques). Off by default: otherwise a group's rows must share the target's name.
+   */
+  anyParty?: boolean;
 }
 
 export interface MatchConfig {

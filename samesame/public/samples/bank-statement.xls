@@ -1,0 +1,68 @@
+<html><head><meta charset="utf-8"><title>Statement</title></head><body>
+<table><tr><td colspan="7">SAMPLE BANK LTD - Statement of account</td></tr><tr><td colspan="7">Account No: XXXXXXXX4521 · Period: 01/04/2026 to 30/06/2026</td></tr></table>
+<table border="1">
+<tr><th>Txn Date</th><th>Value Date</th><th>Description</th><th>Ref No./Cheque No.</th><th>Debit</th><th>Credit</th><th>Balance</th></tr>
+<tr><td>03/04/2026</td><td>03/04/2026</td><td>NEFT DR-HDFC0743599-VIKRAM BOSE-RENT</td><td>N701086239</td><td>37000.00</td><td></td><td>9963000.00</td></tr>
+<tr><td>08/04/2026</td><td>08/04/2026</td><td>NEFT DR-PUNB0420048-ETHAN TAYLOR</td><td>N830696576</td><td>13600.00</td><td></td><td>9949400.00</td></tr>
+<tr><td>09/04/2026</td><td>09/04/2026</td><td>CLG CHQ DEPOSIT-SLIP 7818-2 CHQS</td><td></td><td></td><td>213353.17</td><td>10162753.17</td></tr>
+<tr><td>12/04/2026</td><td>12/04/2026</td><td>NEFT DR-ICIC0461240-SAMUEL MEHTA</td><td>N949761021</td><td>173470.27</td><td></td><td>9989282.90</td></tr>
+<tr><td>14/04/2026</td><td>14/04/2026</td><td>RTGS CR-YESBR5259115533407-PRIME NATIONAL FOODS</td><td>555816453</td><td></td><td>173577.10</td><td>10162860.00</td></tr>
+<tr><td>15/04/2026</td><td>15/04/2026</td><td>CHQ PAID-MICR INWARD CLEARING-000715-BLUE NATIONAL TEXTILES ENTERPRISES</td><td>000715</td><td>23200.00</td><td></td><td>10139660.00</td></tr>
+<tr><td>16/04/2026</td><td>16/04/2026</td><td>IMPS-134795103986-PRIME NATIONAL FOODS ENTERPR-YESB-XXXXXXXX4494</td><td>345954248</td><td></td><td>2478.48</td><td>10142138.48</td></tr>
+<tr><td>16/04/2026</td><td>16/04/2026</td><td>RTGS CR-ICICR5185324751325-LOTUS RAJ STUDIOS</td><td>711503139</td><td></td><td>120832.87</td><td>10262971.35</td></tr>
+<tr><td>16/04/2026</td><td>16/04/2026</td><td>CHQ PAID-MICR INWARD CLEARING-000713-NIKHI BANERJEE</td><td>000713</td><td>59227.17</td><td></td><td>10203744.18</td></tr>
+<tr><td>17/04/2026</td><td>17/04/2026</td><td>IMPS-661121274175-SRI SHIV AGENCIES PRIVATE LI-KKBK-XXXXXXXX1998</td><td>912494940</td><td></td><td>194796.04</td><td>10398540.22</td></tr>
+<tr><td>17/04/2026</td><td>17/04/2026</td><td>RTGS CR-SBINR5255573073228-BLUE SHIV SOLUTIONS ENTERPRI</td><td>975380591</td><td></td><td>9100.00</td><td>10407640.22</td></tr>
+<tr><td>19/04/2026</td><td>19/04/2026</td><td>INT.PD:SB INTEREST</td><td></td><td></td><td>1635.57</td><td>10409275.79</td></tr>
+<tr><td>20/04/2026</td><td>20/04/2026</td><td>NEFT DR-PUNB0602979-ROYYAL OM PHARMA &amp; CO</td><td>N158455024</td><td>214504.75</td><td></td><td>10194771.04</td></tr>
+<tr><td>21/04/2026</td><td>21/04/2026</td><td>NEFT DR-UTIB0766309-PRIME NATIONAL FOODS ENTERPRISES-REFUND</td><td>N238478130</td><td>2478.48</td><td></td><td>10192292.56</td></tr>
+<tr><td>22/04/2026</td><td>22/04/2026</td><td>CHQ PAID-MICR INWARD CLEARING-000714-METRO STAR FOODS</td><td>000714</td><td>35609.22</td><td></td><td>10156683.34</td></tr>
+<tr><td>22/04/2026</td><td>22/04/2026</td><td>CHQ PAID-MICR INWARD CLEARING-000717-SAMUEL CLARKE</td><td>000717</td><td>152922.57</td><td></td><td>10003760.77</td></tr>
+<tr><td>29/04/2026</td><td>29/04/2026</td><td>RTGS CR-BARBR5666395773585-GOLDEN OM LOGISTICS ENTERPRI</td><td>765785315</td><td></td><td>5110.51</td><td>10008871.28</td></tr>
+<tr><td>01/05/2026</td><td>01/05/2026</td><td>UPI/566116686430/LOTUS RAJ STUDIOS ENTERPRISE/oksbi</td><td>395599888</td><td></td><td>166431.82</td><td>10175303.10</td></tr>
+<tr><td>02/05/2026</td><td>02/05/2026</td><td>UPI/757697708129/GREEN STA RPHARMA PVT LTD/paytm</td><td>136644369</td><td></td><td>219277.97</td><td>10394581.07</td></tr>
+<tr><td>03/05/2026</td><td>03/05/2026</td><td>UPI/430628650539/GREEN STAR PHARMA/okaxis</td><td>641846660</td><td></td><td>178978.35</td><td>10573559.42</td></tr>
+<tr><td>04/05/2026</td><td>04/05/2026</td><td>NEFT DR-PUNB0296247-VIKRAM BOSE-RENT</td><td>N613380956</td><td>37000.00</td><td></td><td>10536559.42</td></tr>
+<tr><td>04/05/2026</td><td>04/05/2026</td><td>IMPS-834426954461-GREEN STAR PHARMA PVT LTD-BARB-XXXXXXXX2078</td><td>403778179</td><td></td><td>23576.72</td><td>10560136.14</td></tr>
+<tr><td>07/05/2026</td><td>07/05/2026</td><td>IMPS-459532166877-GREEN STAR PHARMA PVT LTD-BARB-XXXXXXXX3282</td><td>645477238</td><td></td><td>77136.41</td><td>10637272.55</td></tr>
+<tr><td>07/05/2026</td><td>07/05/2026</td><td>RTGS CR-BARBR5770198482102-GREEN UNITED FURNITURE</td><td>490787455</td><td></td><td>110802.84</td><td>10748075.39</td></tr>
+<tr><td>07/05/2026</td><td>07/05/2026</td><td>NEFT DR-ICIC0200105-GREEN STAR PHARMA PVT LTD-REFUND</td><td>N157445504</td><td>178978.35</td><td></td><td>10569097.04</td></tr>
+<tr><td>08/05/2026</td><td>08/05/2026</td><td>IMPS-598498830599-SRI VENKATESH MOTORS-YESB-XXXXXXXX6017</td><td>837164740</td><td></td><td>155947.56</td><td>10725044.60</td></tr>
+<tr><td>12/05/2026</td><td>12/05/2026</td><td>UPI/210796624553/SILVER SHIV AGENCIES ENTERPR/ybl</td><td>730179392</td><td></td><td>220035.41</td><td>10945080.01</td></tr>
+<tr><td>12/05/2026</td><td>12/05/2026</td><td>NEFT DR-SBIN0905853-ROYAL OM PHARMA &amp; CO</td><td>N884608135</td><td>56940.21</td><td></td><td>10888139.80</td></tr>
+<tr><td>18/05/2026</td><td>18/05/2026</td><td>NEFT DR-BARB0303213-NIKHIL BANEREE</td><td>N350815058</td><td>5400.00</td><td></td><td>10882739.80</td></tr>
+<tr><td>19/05/2026</td><td>19/05/2026</td><td>CLG CHQ DEPOSIT-SLIP 6133-2 CHQS</td><td></td><td></td><td>345565.25</td><td>11228305.05</td></tr>
+<tr><td>22/05/2026</td><td>22/05/2026</td><td>NEFT DR-KKBK0364522-DELTA UNITED TRADERS</td><td>N157233426</td><td>121776.52</td><td></td><td>11106528.53</td></tr>
+<tr><td>22/05/2026</td><td>22/05/2026</td><td>UPI/139441283355/LOTUS RAJ STUDIOS ENTERPRISE/ybl</td><td>631419930</td><td></td><td>143661.64</td><td>11250190.17</td></tr>
+<tr><td>23/05/2026</td><td>23/05/2026</td><td>IMPS-550196911658-SRI SHIV AGENCIES PRIVATE LI-KKBK-XXXXXXXX1932</td><td>321338791</td><td></td><td>227416.60</td><td>11477606.77</td></tr>
+<tr><td>23/05/2026</td><td>23/05/2026</td><td>RTGS CR-BARBR5664559006103-SRI NATIONAL PHARMA ENTERPRI</td><td>522616022</td><td></td><td>170856.52</td><td>11648463.29</td></tr>
+<tr><td>24/05/2026</td><td>24/05/2026</td><td>IMPS-478568269992-GREEN RAJ FURNITURE LTD-BARB-XXXXXXXX5258</td><td>881380185</td><td></td><td>21600.00</td><td>11670063.29</td></tr>
+<tr><td>27/05/2026</td><td>27/05/2026</td><td>CHQ PAID-MICR INWARD CLEARING-000712-DELTA UNITED TRADERS ENTERPRISES</td><td>000712</td><td>15700.00</td><td></td><td>11654363.29</td></tr>
+<tr><td>27/05/2026</td><td>27/05/2026</td><td>RTGS CR-KKBKR5372459838387-GREEN RAJ FURNITURE LTD</td><td>672839645</td><td></td><td>53225.71</td><td>11707589.00</td></tr>
+<tr><td>28/05/2026</td><td>28/05/2026</td><td>CHRG: SMS ALERT</td><td></td><td>1376.55</td><td></td><td>11706212.45</td></tr>
+<tr><td>29/05/2026</td><td>29/05/2026</td><td>CHRG: NEFT</td><td></td><td>1574.64</td><td></td><td>11704637.81</td></tr>
+<tr><td>31/05/2026</td><td>31/05/2026</td><td>NEFT DR-KKBK0681224-DELTA UNITED TRADERS ENTERPRISES</td><td>N951278706</td><td>82416.83</td><td></td><td>11622220.98</td></tr>
+<tr><td>01/06/2026</td><td>01/06/2026</td><td>RTGS CR-PUNBR5841553784557-GOLDEN OM LOGISTICS ENTERPRI</td><td>507202642</td><td></td><td>158367.52</td><td>11780588.50</td></tr>
+<tr><td>02/06/2026</td><td>02/06/2026</td><td>UPI/492907674395/BLUE SHIV SOLUTIONS ENTERPRI/oksbi</td><td>592690808</td><td></td><td>23618.55</td><td>11804207.05</td></tr>
+<tr><td>03/06/2026</td><td>03/06/2026</td><td>NEFT DR-UTIB0875702-NIKHIL BANERJEE</td><td>N399689588</td><td>188714.81</td><td></td><td>11615492.24</td></tr>
+<tr><td>03/06/2026</td><td>03/06/2026</td><td>UPI/978761156190/GREEN STAR PHARMA PVT LTD/ybl</td><td>332094677</td><td></td><td>47195.07</td><td>11662687.31</td></tr>
+<tr><td>05/06/2026</td><td>05/06/2026</td><td>NEFT CR-PUNB0313595-SRI SHIV AGENCIES PRIVATE LI-N3092369874</td><td>834942254</td><td></td><td>13700.00</td><td>11676387.31</td></tr>
+<tr><td>06/06/2026</td><td>06/06/2026</td><td>NEFT DR-YESB0899486-VIKRAM BOSE-RENT</td><td>N197650101</td><td>37000.00</td><td></td><td>11639387.31</td></tr>
+<tr><td>07/06/2026</td><td>07/06/2026</td><td>NEFT DR-YESB0544126-SAMUEL CARKE</td><td>N473346903</td><td>39950.89</td><td></td><td>11599436.42</td></tr>
+<tr><td>10/06/2026</td><td>10/06/2026</td><td>RTGS CR-YESBR5729063021406-GREEN PHARMA &amp; CO</td><td>747767976</td><td></td><td>82068.42</td><td>11681504.84</td></tr>
+<tr><td>10/06/2026</td><td>10/06/2026</td><td>CLG CHQ DEPOSIT-SLIP 7880-4 CHQS</td><td></td><td></td><td>422206.81</td><td>12103711.65</td></tr>
+<tr><td>10/06/2026</td><td>10/06/2026</td><td>NEFT CR-YESB0249324-GOLDEN OM LOGISTICS ENTERPRI-N9471980544</td><td>520000337</td><td></td><td>14590.38</td><td>12118302.03</td></tr>
+<tr><td>11/06/2026</td><td>11/06/2026</td><td>CLG CHQ DEPOSIT-SLIP 4597-3 CHQS</td><td></td><td></td><td>138677.28</td><td>12256979.31</td></tr>
+<tr><td>13/06/2026</td><td>13/06/2026</td><td>NEFT CR-UTIB0472523-GREEN RAJ FURNITURE LTD-N4636860564</td><td>649914668</td><td></td><td>181671.94</td><td>12438651.25</td></tr>
+<tr><td>16/06/2026</td><td>16/06/2026</td><td>CLG CHQ DEPOSIT-SLIP 6826-3 CHQS</td><td></td><td></td><td>324341.16</td><td>12762992.41</td></tr>
+<tr><td>17/06/2026</td><td>17/06/2026</td><td>UPI/516582851632/SRI NATIONAL PHARMA/okaxis</td><td>428571295</td><td></td><td>158103.97</td><td>12921096.38</td></tr>
+<tr><td>17/06/2026</td><td>17/06/2026</td><td>IMPS-373579988577-SRI NATIONAL PHARMA ENTERPRI-SBIN-XXXXXXXX7989</td><td>382853449</td><td></td><td>74935.12</td><td>12996031.50</td></tr>
+<tr><td>18/06/2026</td><td>18/06/2026</td><td>IMPS-535688132038-ORBIT SHIV TRADERS ENTERPRIS-HDFC-XXXXXXXX7235</td><td>937185550</td><td></td><td>73278.77</td><td>13069310.27</td></tr>
+<tr><td>19/06/2026</td><td>19/06/2026</td><td>NEFT CR-YESB0978653-GREEN UNITED FURNITURE PVT L-N1027645305</td><td>416630641</td><td></td><td>7200.00</td><td>13076510.27</td></tr>
+<tr><td>19/06/2026</td><td>19/06/2026</td><td>NEFT DR-YESB0787093-GREEN RAJ FURNITURE LTD-REFUND</td><td>N397758416</td><td>181671.94</td><td></td><td>12894838.33</td></tr>
+<tr><td>22/06/2026</td><td>22/06/2026</td><td>UPI/970001889145/SILVER SHIV AGENCIES ENTERPR/ybl</td><td>777217971</td><td></td><td>204035.99</td><td>13098874.32</td></tr>
+<tr><td>22/06/2026</td><td>22/06/2026</td><td>NEFT CR-HDFC0484604-BLUE RAJ FURNITURE-N6030917725</td><td>263629346</td><td></td><td>178214.56</td><td>13277088.88</td></tr>
+<tr><td>24/06/2026</td><td>24/06/2026</td><td>NEFT DR-BARB0740217-GREEN UNITED FURNITURE PVT LTD-REFUND</td><td>N744711511</td><td>7200.00</td><td></td><td>13269888.88</td></tr>
+<tr><td>25/06/2026</td><td>25/06/2026</td><td>NEFT DR-UTIB0193398-METRO STAR FOODS PRIVATE LIMITED</td><td>N420121577</td><td>191917.22</td><td></td><td>13077971.66</td></tr>
+<tr><td>27/06/2026</td><td>27/06/2026</td><td>NEFT DR-BARB0442021-SAMUEL MEHTA</td><td>N501476562</td><td>10900.00</td><td></td><td>13067071.66</td></tr>
+</table></body></html>

@@ -13,6 +13,12 @@ export const SAMPLES: Record<PresetId, SampleSet> = {
     b: { file: "payments.csv", label: "Payments" },
     story: "80 invoices and the payments received against them: some payments cover several invoices, some invoices were paid in two parts, and a few are unpaid.",
   },
+  "bank-reconciliation": {
+    a: { file: "bank-book.csv", label: "Bank book" },
+    b: { file: "bank-statement.xls", label: "Bank statement" },
+    story:
+      "Three months of a bank book from the accounts software and the bank's statement download (an .xls that is really an HTML table, as many banks send). Cheques cleared days later, several cheques were deposited on one slip, a refund went out for the same amount as a receipt, and the bank's charges are not in the books yet.",
+  },
   "payouts-orders": {
     a: { file: "orders.csv", label: "Orders" },
     b: { file: "settlement.csv", label: "Settlement" },

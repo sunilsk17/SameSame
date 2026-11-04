@@ -249,6 +249,7 @@ export function suggestPairs(a: Table, pa: TableProfile, b: Table, pb: TableProf
     if (tol) out.tolerance = { ...tol };
     if (preset.required[role]) out.required = true;
     if (preset.bonusOnly[role]) out.bonusOnly = true;
+    if (role === "amount" && preset.matchSign) out.matchSign = true;
     if (role === "date") {
       const oa = pa.columns.find((c) => c.name === pair.a)?.dateOrder;
       const ob = pb.columns.find((c) => c.name === pair.b)?.dateOrder;
@@ -275,7 +276,13 @@ export function suggestPairs(a: Table, pa: TableProfile, b: Table, pb: TableProf
       if ((role === "key" || role === "text") && (categorical(ca) || categorical(cb))) continue;
       if (role === "key" && o < 0.05 && h < 0.95) continue;
       if (role === "text" && o < 0.05 && h < 0.5) continue;
-      const score = role === "date" ? 0.5 * h + 0.5 * o : 0.4 * h + 0.6 * o;
+      let score = role === "date" ? 0.5 * h + 0.5 * o : 0.4 * h + 0.6 * o;
+      if (role === "amount") {
+        // A net amount derived from Debit/Credit columns covers both directions: right for a bank
+        // reconciliation, while matching invoices wants the one-directional column (Deposit).
+        const derived = (a.derived?.includes(ca.name) ? 1 : 0) + (b.derived?.includes(cb.name) ? 1 : 0);
+        score += preset.preferNetAmount ? 0.4 * derived : -0.15 * derived;
+      }
       if (score < 0.25) continue;
       cands.push({ pair: { a: ca.name, b: cb.name, role }, score });
     }

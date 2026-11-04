@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { autoConfig, runMatch, type PresetId } from "../src/lib/engine";
-import { parseFile } from "../src/lib/io/parse";
+import { defaultSheet, parseFile } from "../src/lib/io/parse";
 import { SAMPLES } from "../src/lib/samples";
 
 export const SAMPLE_DIR = join(import.meta.dirname, "..", "public", "samples");
@@ -11,7 +11,8 @@ export async function expectedSummary(preset: PresetId) {
   const load = async (f: string) => {
     const buf = readFileSync(join(SAMPLE_DIR, f));
     const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer;
-    return (await parseFile(f, ab)).sheets[0].table;
+    const book = await parseFile(f, ab);
+    return book.sheets[defaultSheet(book)].table;
   };
   const s = SAMPLES[preset];
   const a = await load(s.a.file);

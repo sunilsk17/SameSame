@@ -36,6 +36,28 @@ export const TASKS: Task[] = [
     ],
   },
   {
+    slug: "bank-reconciliation-statement",
+    nav: "Bank reconciliation (BRS)",
+    title: "Bank reconciliation: match your books with the bank statement",
+    metaDescription:
+      "Reconcile your cash book or bank ledger with the bank statement in your browser. Finds cheques that cleared days later, batch deposits, unpresented cheques and bank charges, and never pairs a receipt with a payment.",
+    preset: "bank-reconciliation",
+    intro:
+      "Upload the bank book from your accounts software (Tally, Zoho, QuickBooks or a sheet) and the statement from your bank, including the .xls downloads that are really web pages. SameSame combines Debit and Credit columns, learns that books and bank record money in with opposite signs, matches cheques by number and date, finds slips where several cheques were deposited together, and lists what is only in the books (unpresented cheques, deposits not yet credited) and only in the bank (charges, interest).",
+    steps: [
+      "Export the bank ledger or cash book for the period as file A (Excel or CSV).",
+      "Download the bank statement for the same period as file B (Excel, CSV or the bank's .xls).",
+      "Check the suggested pairs: net amount, date, cheque or reference number, and party name. Press Reconcile.",
+      "Only in Books are your reconciling items on the books side; Only in Bank statement are entries to pass in the books. Export the workbook for your BRS.",
+    ],
+    faq: [
+      { q: "My statement has separate Debit and Credit (or Withdrawal and Deposit) columns. Is that a problem?", a: "No. SameSame adds a net amount column when it finds such a pair, and learns from the matches whether the two files use opposite signs for money in, as books and bank statements usually do." },
+      { q: "Will it match a receipt with a refund of the same amount?", a: "No. In this task amounts must agree in direction, so a receipt only pairs with a deposit and a payment only with a withdrawal." },
+      { q: "Can it find a deposit slip that combined several cheques?", a: "Yes. For each bank credit that has no single partner, it looks for book entries from the same day or the day before whose total equals the credit exactly." },
+      { q: "My bank's .xls file will not open in other tools. Will it work here?", a: "Usually yes. Many banks send an HTML table or tab-separated text with an .xls name; SameSame reads those as well as real Excel 97–2003 files." },
+    ],
+  },
+  {
     slug: "reconcile-payouts-with-orders",
     nav: "Reconcile payouts with orders",
     title: "Reconcile Stripe, Razorpay or marketplace payouts with your orders",

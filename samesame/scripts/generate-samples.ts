@@ -2,7 +2,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import writeXlsx from "write-excel-file/node";
-import { invoicesAndPayments, ordersAndPayouts, registrationsAndPayments, rng, tableToCsv, twoVersions } from "../src/lib/fixtures/generate";
+import { booksAndBank, invoicesAndPayments, ordersAndPayouts, registrationsAndPayments, rng, tableToCsv, twoVersions } from "../src/lib/fixtures/generate";
 import type { Cell, Table } from "../src/lib/engine/types";
 
 const dir = join(import.meta.dirname, "..", "public", "samples");
@@ -33,6 +33,25 @@ const inv = invoicesAndPayments(80, 101);
 await xlsx("invoices.xlsx", inv.a);
 csv("invoices.csv", inv.a);
 csv("payments.csv", inv.b);
+
+/** Many banks' "Excel" download is an HTML table with an .xls name; the sample does the same. */
+function htmlXls(file: string, t: Table, title: string) {
+  const esc = (v: Cell) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const row = (cells: Cell[], tag: string) => `<tr>${cells.map((c) => `<${tag}>${esc(c)}</${tag}>`).join("")}</tr>`;
+  const html = [
+    "<html><head><meta charset=\"utf-8\"><title>Statement</title></head><body>",
+    `<table><tr><td colspan="${t.columns.length}">${esc(title)}</td></tr><tr><td colspan="${t.columns.length}">Account No: XXXXXXXX4521 · Period: 01/04/2026 to 30/06/2026</td></tr></table>`,
+    "<table border=\"1\">",
+    row(t.columns, "th"),
+    ...t.rows.map((r) => row(r, "td")),
+    "</table></body></html>",
+  ].join("\n");
+  writeFileSync(join(dir, file), html);
+}
+
+const brs = booksAndBank(70, 107);
+csv("bank-book.csv", brs.a);
+htmlXls("bank-statement.xls", brs.b, "SAMPLE BANK LTD - Statement of account");
 
 const ord = ordersAndPayouts(80, 102);
 csv("orders.csv", ord.a);

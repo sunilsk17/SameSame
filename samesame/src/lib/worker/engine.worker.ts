@@ -4,7 +4,7 @@
  * It never makes network requests.
  */
 import { autoConfig, fingerprint, profileTable, runMatch, type Side, type Table, type TableProfile } from "../engine";
-import { parseFile, type ParsedWorkbook } from "../io/parse";
+import { defaultSheet, parseFile, type ParsedWorkbook } from "../io/parse";
 import type { LoadedFile, Request, Response } from "./protocol";
 
 const books: Partial<Record<Side, { book: ParsedWorkbook; sheet: number; profile: TableProfile }>> = {};
@@ -37,15 +37,8 @@ async function handle(req: Request): Promise<unknown> {
   switch (req.type) {
     case "load": {
       const book = await parseFile(req.name, req.data);
-      let sheet = 0;
-      if (req.sheet) sheet = Math.max(0, book.sheets.findIndex((s) => s.name === req.sheet));
-      else {
-        // Default to the visible sheet with the most rows.
-        const rank = (i: number) => (book.sheets[i].hidden ? -1 : book.sheets[i].table.rows.length);
-        book.sheets.forEach((_, i) => {
-          if (rank(i) > rank(sheet)) sheet = i;
-        });
-      }
+      const chosen = req.sheet ? book.sheets.findIndex((s) => s.name === req.sheet) : -1;
+      const sheet = chosen >= 0 ? chosen : defaultSheet(book);
       books[req.side] = { book, sheet, profile: profileTable(book.sheets[sheet].table) };
       return describe(req.side);
     }

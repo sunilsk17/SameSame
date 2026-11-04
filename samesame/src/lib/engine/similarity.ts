@@ -68,12 +68,18 @@ export function osaDistance(a: string, b: string, max = Infinity): number {
   }
   let prev2 = osa0, prev = osa1, cur = osa2;
   for (let j = 0; j <= m; j++) prev[j] = j;
+  // Ukkonen's band: cells further than `max` from the diagonal cannot be within `max`.
+  const band = Number.isFinite(max) ? max : Math.max(n, m);
+  const OUT = band + 2;
   let prevMin = 0;
   for (let i = 1; i <= n; i++) {
+    const lo = Math.max(1, i - band), hi = Math.min(m, i + band);
     cur[0] = i;
-    let rowMin = i;
+    if (lo > 1) cur[lo - 1] = OUT;
+    if (hi < m) cur[hi + 1] = OUT;
+    let rowMin = lo === 1 ? i : OUT;
     const ca = a.charCodeAt(i - 1);
-    for (let j = 1; j <= m; j++) {
+    for (let j = lo; j <= hi; j++) {
       const cb = b.charCodeAt(j - 1);
       const cost = ca === cb ? 0 : 1;
       let v = prev[j] + 1;
@@ -169,7 +175,10 @@ export function textSimilarity(a: PreparedText, b: PreparedText, floor = 0.4): n
   const k = s.tokens.length;
   if (k >= 2 && l.tokens.length - k >= 2 && best < 0.95) {
     const needle = s.tokens.join(" ");
+    const first = s.tokens[0].slice(0, 2), last = s.tokens[k - 1].slice(0, 2);
     for (let i = 0; i + k <= l.tokens.length; i++) {
+      // Typos rarely touch the first two letters: skip windows that do not line up at either end.
+      if (!l.tokens[i].startsWith(first) && !l.tokens[i + k - 1].startsWith(last)) continue;
       const w = ratio(needle, l.tokens.slice(i, i + k).join(" "), floor) * 0.95;
       if (w > best) best = w;
     }

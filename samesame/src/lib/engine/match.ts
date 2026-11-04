@@ -43,6 +43,8 @@ const KEY_CLOSE = 0.92;
 const KEY_WEAK = 0.6;
 /** Digit postings longer than this are too common to be evidence (e.g. a column of small numbers). */
 const DIGIT_POSTING_LIMIT = 200;
+/** Rows with a similar name considered for each group target (a customer's open invoices). */
+const GROUP_NAME_HITS = 60;
 const AMOUNT_CANDIDATES = 40;
 const AMOUNT_SCAN_LIMIT = 5000;
 const TEXT_CANDIDATES = 30;
@@ -82,6 +84,8 @@ interface PreparedPair {
   pct: number;
   /** Learned B/A amount ratio (e.g. 0.9764 when payouts are net of a 2.36% fee). 1 = none. */
   ratio: number;
+  /** Learned sign relation between A and B amounts: 1 same, -1 opposite (books vs bank), 0 unknown. */
+  signRelation: number;
   days: number;
   similarity: number;
 }
@@ -217,6 +221,7 @@ function preparePairs(a: Table, b: Table, config: MatchConfig, warnings: string[
       b: prepareColumn(b, ib, pair.role, pair, prefixesB),
       absCents: Math.round((t.abs ?? 0) * 100),
       ratio: 1,
+      signRelation: 0,
       pct: Math.max(0, t.pct ?? 0),
       days: Math.max(0, Math.round(t.days ?? 0)),
       similarity: Math.min(1, Math.max(0.5, t.similarity ?? 0.85)),
@@ -236,6 +241,8 @@ interface Component {
   kind: "equal" | "close" | "different" | "missing";
   /** Key found inside the other side's text: "a" = A's ID in B's text, "b" = B's ID in A's text. */
   foundIn?: "a" | "b";
+  /** Amounts in opposite directions (money in vs money out) when the pair must agree on direction. */
+  wrongWay?: boolean;
 }
 
 /** Whether one side's plain ID appears in the other side's free text (a narration). */
@@ -279,6 +286,9 @@ function compareComponent(pp: PreparedPair, ra: number, rb: number): Component {
     if (Number.isNaN(x0) || Number.isNaN(y)) return { pp, score: null, detail: 0, kind: "missing" };
     const x = pp.ratio === 1 ? x0 : Math.round(x0 * pp.ratio);
     const diff = Math.abs(Math.abs(x) - Math.abs(y));
+    if (pp.pair.matchSign && pp.signRelation !== 0 && x0 !== 0 && y !== 0 && Math.sign(x0) * pp.signRelation !== Math.sign(y)) {
+      return { pp, score: 0, detail: diff, kind: "different", wrongWay: true };
+    }
     if (diff === 0) return { pp, score: 1, detail: 0, kind: "equal" };
     const allowed = allowedCents(pp, x, y);
     if (diff <= allowed) return { pp, score: 0.95 - 0.25 * (diff / allowed), detail: diff, kind: "close" };
@@ -426,12 +436,15 @@ function amountCandidates(
 function textKeys(t: PreparedText): string[] {
   const keys: string[] = [];
   const toks = t.tokens;
-  for (const tok of toks) {
-    keys.push("t:" + tok);
+  // Words with digits (UTRs, IFSC codes, account numbers) are matched whole, never by prefix:
+  // their prefixes are not names and would pull in thousands of unrelated rows.
+  const words = toks.filter((t) => !/\d/.test(t));
+  for (const tok of toks) keys.push("t:" + tok);
+  for (const tok of words) {
     if (tok.length >= 4) keys.push("p:" + tok.slice(0, 3));
     if (tok.length >= 3) keys.push("s:" + tok.slice(0, 2));
   }
-  const sorted = toks.slice().sort();
+  const sorted = words.slice().sort();
   for (let i = 0; i + 1 < sorted.length; i++) keys.push("q:" + sorted[i] + "|" + sorted[i + 1]);
   if (toks.length === 0 && t.norm) keys.push("n:" + t.norm);
   return keys;
@@ -449,6 +462,7 @@ class TextIndex {
   private exact = new Map<string, number[]>();
   private counts: Float32Array;
   private touched: number[] = [];
+  private hist = new Uint32Array(256);
 
   constructor(private col: TextCol, rows: number[], size: number) {
     this.counts = new Float32Array(size);
@@ -482,14 +496,22 @@ class TextIndex {
       }
     }
     if (touched.length === 0) return;
+    // Re-rank by bigram overlap only the rows sharing the most keys: three times the number
+    // asked for is plenty, and bigram overlap with long texts (narrations) is costly.
+    const keep = Math.min(TEXT_SHORTLIST, Math.max(limit * 3, 60));
     let shortlist = touched;
-    if (touched.length > TEXT_SHORTLIST) {
-      // Keep the rows with the highest shared-key weight without a full sort.
-      const sorted = touched.map((r) => counts[r]).sort((x, y) => y - x);
-      const cut = sorted[TEXT_SHORTLIST - 1];
+    if (touched.length > keep) {
+      // Shared-key weights are small integers, so a histogram finds the cut-off without sorting.
+      const hist = this.hist.fill(0);
+      for (const r of touched) hist[Math.min(255, counts[r])]++;
+      let cut = 255;
+      for (let acc = 0; cut > 0; cut--) {
+        acc += hist[cut];
+        if (acc >= keep) break;
+      }
       shortlist = touched.filter((r) => counts[r] > cut);
       for (const r of touched) {
-        if (shortlist.length >= TEXT_SHORTLIST) break;
+        if (shortlist.length >= keep) break;
         if (counts[r] === cut) shortlist.push(r);
       }
     }
@@ -519,7 +541,8 @@ function describe(comps: Component[]): string {
         break;
       case "amount": {
         const fee = c.pp.ratio !== 1 ? ` after the usual ${feeText(c.pp.ratio)}` : "";
-        if (c.kind === "equal") parts.push(`amount equal${fee}`);
+        if (c.wrongWay) parts.push("amount in the opposite direction");
+        else if (c.kind === "equal") parts.push(`amount equal${fee}`);
         else if (c.kind !== "missing") parts.push(`amount differs by ${formatAmount(c.detail)}${fee}`);
         break;
       }
@@ -539,6 +562,30 @@ function describe(comps: Component[]): string {
 function feeText(ratio: number): string {
   const pct = Math.abs(1 - ratio) * 100;
   return `${pct.toFixed(2)}% ${ratio < 1 ? "deduction" : "uplift"}`;
+}
+
+/**
+ * Learn whether the two files record a direction with the same sign or opposite signs, from
+ * strong candidate pairs whose amounts agree. A cash book records money into the bank as a
+ * debit, the bank statement as a credit, so their net amounts have opposite signs.
+ * Needs at least 5 such pairs, 80% of them agreeing; otherwise 0 (unknown).
+ */
+function learnSignRelation(pp: PreparedPair, edges: Edge[], matchT: number): number {
+  const A = pp.a as AmountCol, B = pp.b as AmountCol;
+  let same = 0, opposite = 0;
+  for (const e of edges) {
+    if (e.score < matchT) continue;
+    const x = A.cents[e.a], y = B.cents[e.b];
+    if (!x || !y || Number.isNaN(x) || Number.isNaN(y)) continue;
+    if (Math.abs(Math.abs(x) - Math.abs(y)) > allowedCents(pp, x, y)) continue;
+    if (Math.sign(x) === Math.sign(y)) same++;
+    else opposite++;
+  }
+  const total = same + opposite;
+  if (total < 5) return 0;
+  if (opposite >= 0.8 * total) return -1;
+  if (same >= 0.8 * total) return 1;
+  return 0;
 }
 
 /**
@@ -599,7 +646,7 @@ function diffsFor(pairs: PreparedPair[], a: Table, b: Table, ra: number, rb: num
       differs = x.sorted !== y.sorted && !(x.norm === "" || y.norm === "") && !tokensContained(x.tokens, y.tokens);
       // A name inside a much longer description (a narration with UTRs and bank codes) that is
       // similar enough to have matched is the same party; the rest of the text is not a difference.
-      if (differs && Math.abs(x.tokens.length - y.tokens.length) >= 3 && textSimilarity(x, y) >= pp.similarity) differs = false;
+      if (differs && Math.abs(x.tokens.length - y.tokens.length) >= 2 && textSimilarity(x, y) >= pp.similarity) differs = false;
     } else if (A.role === "compare" && B.role === "compare") {
       const x = A.values[ra], y = B.values[rb];
       if (x !== y) {
@@ -750,10 +797,37 @@ export function runMatch(a: Table, b: Table, config: MatchConfig, onProgress?: P
 
   progress(0.72, "Pairing rows");
   const scoreOf = (e: Edge) => scored.get(e)!;
-
-  const usedA = new Set<number>(), usedB = new Set<number>();
   const out: MatchRow[] = [];
   const notes: string[] = [];
+
+  /** Re-score candidate edges after a learned adjustment (sign relation, fee ratio). */
+  const rescore = (skip?: (e: Edge) => boolean) => {
+    for (const e of edges) {
+      if (skip?.(e)) continue;
+      const s = scorePair(pairs, e.a, e.b);
+      if (!s) {
+        e.score = 0;
+        continue;
+      }
+      e.score = s.score;
+      e.tie = s.tie;
+      scored.set(e, s);
+    }
+  };
+
+  // Directions: learn whether money in has the same sign in both files, then (for pairs that ask
+  // for it) rule out a receipt pairing with a payment of the same amount.
+  let enforceSign = false;
+  for (const pp of amountPairs) {
+    pp.signRelation = learnSignRelation(pp, edges, matchT);
+    if (pp.signRelation === -1) {
+      notes.push(`${pp.pair.a} and ${pp.pair.b} record money in and money out with opposite signs (as books and a bank statement do), so directions were compared accordingly.`);
+    }
+    if (pp.pair.matchSign && pp.signRelation !== 0) enforceSign = true;
+  }
+  if (enforceSign) rescore();
+
+  const usedA = new Set<number>(), usedB = new Set<number>();
   const commitStrong = (chosen: Edge[]) => {
     for (const e of chosen) {
       usedA.add(e.a);
@@ -805,17 +879,7 @@ export function runMatch(a: Table, b: Table, config: MatchConfig, onProgress?: P
       row.diffs = diffsFor(pairs, a, b, ra, rb);
       row.bucket = row.diffs.length ? "matched_diff" : "matched";
     }
-    for (const e of edges) {
-      if (usedA.has(e.a) || usedB.has(e.b)) continue;
-      const s = scorePair(pairs, e.a, e.b);
-      if (!s) {
-        e.score = 0;
-        continue;
-      }
-      e.score = s.score;
-      e.tie = s.tie;
-      scored.set(e, s);
-    }
+    rescore((e) => usedA.has(e.a) || usedB.has(e.b));
     // Look again for partners of unmatched rows, now centred on the fee-adjusted amount.
     for (const ra of rowsA) if (!usedA.has(ra)) collect(ra, false);
   }
@@ -829,7 +893,7 @@ export function runMatch(a: Table, b: Table, config: MatchConfig, onProgress?: P
     const amountPP = amountPairs[0];
     const sides: Side[] = config.groups.side === "both" ? ["a", "b"] : [config.groups.side];
     for (const groupSide of sides) {
-      const found = findGroups(groupSide, amountPP, datePair, textPairs[0], keyPairs[0], rowsA, rowsB, usedA, usedB, config.groups.maxSize);
+      const found = findGroups(groupSide, amountPP, datePair, textPairs[0], keyPairs[0], rowsA, rowsB, usedA, usedB, config.groups.maxSize, !!config.groups.anyParty);
       for (const row of found) out.push(row);
     }
   }
@@ -906,6 +970,7 @@ function findGroups(
   usedA: Set<number>,
   usedB: Set<number>,
   maxSize: number,
+  anyParty: boolean,
 ): MatchRow[] {
   const size = Math.max(2, Math.min(8, Math.round(maxSize)));
   const target = groupSide === "a" ? "b" : "a";
@@ -933,7 +998,8 @@ function findGroups(
   const sideRows = groupSide === "a" ? rowsA : rowsB;
   let sideSize = 0;
   for (const r of sideRows) if (r + 1 > sideSize) sideSize = r + 1; // no Math.max(...rows): it overflows the stack on large files
-  const nameIndex = groupText ? new TextIndex(groupText, free, sideSize) : null;
+  // With anyParty (batch deposits) names do not narrow the pool: candidates come from the date window.
+  const nameIndex = groupText && !anyParty ? new TextIndex(groupText, free, sideSize) : null;
   const nameHits: number[] = [];
   // Rows whose reference equals the target's key (e.g. both instalments quote INV-1765)
   // join the pool even when the names differ.
@@ -950,6 +1016,9 @@ function findGroups(
   }
 
   const out: MatchRow[] = [];
+  const nameSims = new Map<string, Map<string, number>>();
+  // Expected sign of group rows relative to the target (opposite for books vs bank).
+  const rel = amountPP.signRelation || 1;
   for (const t of targetRows) {
     if (targetUsed.has(t)) continue;
     const tc = targetCents.cents[t];
@@ -966,7 +1035,13 @@ function findGroups(
     // Candidate pool: free rows of the same sign, not larger than the target,
     // within the date window, and (if a name column is paired) with a similar name.
     const pool: SubsetCandidate[] = [];
-    const simCache = new Map<string, number>();
+    // Similarity per (target name, group row): one customer's invoices share a name, so targets
+    // with the same name reuse it. Bounded so memory stays flat on large files.
+    let simCache = tt ? nameSims.get(tt.sorted) : undefined;
+    if (tt && !simCache) {
+      if (nameSims.size > 2000) nameSims.clear();
+      nameSims.set(tt.sorted, (simCache = new Map()));
+    }
     const inPool = new Set<number>();
     const keyed = new Set<number>();
     if (targetKeys && groupKeys) {
@@ -984,7 +1059,7 @@ function findGroups(
       if (groupUsed.has(r) || inPool.has(r)) return;
       const c = groupCents.cents[r];
       const cs = Math.round(Math.abs(c) * scale);
-      if (Math.sign(c) !== Math.sign(tc) || cs > tAbs + allowed || c === 0) return;
+      if (Math.sign(c) * rel !== Math.sign(tc) || cs > tAbs + allowed || c === 0) return;
       let rank = 0;
       if (groupDays && !Number.isNaN(td)) {
         const d = groupDays.days[r];
@@ -994,12 +1069,11 @@ function findGroups(
         }
       }
       if (keyed.has(r)) rank -= 20;
-      else if (tt && groupText && tt.norm) {
+      else if (tt && groupText && tt.norm && !anyParty) {
         const g = groupText.texts[r];
         if (g.norm) {
-          // Invoices of one customer share a name, so cache similarity per distinct name.
-          let sim = simCache.get(g.sorted);
-          if (sim === undefined) simCache.set(g.sorted, (sim = textSimilarity(tt, g)));
+          let sim = simCache!.get(g.sorted);
+          if (sim === undefined) simCache!.set(g.sorted, (sim = textSimilarity(tt, g)));
           if (sim < textPair!.similarity) return;
           rank += (1 - sim) * 10;
         }
@@ -1007,33 +1081,50 @@ function findGroups(
       inPool.add(r);
       pool.push({ index: r, cents: cs, rank });
     };
-    for (const r of keyed) consider(r);
-    let scanned = 0;
-    if (nameIndex && tt && tt.norm) {
-      nameHits.length = 0;
-      nameIndex.query(tt, 150, nameHits, false);
-      for (const r of nameHits) consider(r);
-    } else if (groupDays && !Number.isNaN(td)) {
-      for (let i = lowerBound(datedDays, td - window); i < dated.length && datedDays[i] <= td + window && scanned < SCAN_LIMIT; i++, scanned++) {
-        consider(dated[i]);
+    let found: ReturnType<typeof findSubset> = null;
+    if (anyParty && groupDays && !Number.isNaN(td)) {
+      // Batch deposits: cheques deposited together sit on the same day or adjacent days in the
+      // books, on or before the bank's credit. Search one 2-day cluster at a time, closest first,
+      // so each pool stays small (large pools produce exact sums by chance).
+      for (let day = td; day >= td - window && !found; day--) {
+        pool.length = 0;
+        inPool.clear();
+        for (let i = lowerBound(datedDays, day - 1); i < dated.length && datedDays[i] <= day; i++) consider(dated[i]);
+        if (pool.length < 2) continue;
+        pool.sort((x, y) => x.rank - y.rank || x.index - y.index);
+        found = findSubset(pool.slice(0, MAX_POOL), tAbs, allowed, 2, size);
+        if (!found && pool.length > MAX_POOL) found = findSmallSubsetInLargePool(pool.slice(0, 150), tAbs, allowed, size);
       }
+      if (!found) continue;
     } else {
-      for (const r of dated) {
-        if (scanned++ >= SCAN_LIMIT) break;
-        consider(r);
+      for (const r of keyed) consider(r);
+      let scanned = 0;
+      if (nameIndex && tt && tt.norm) {
+        nameHits.length = 0;
+        nameIndex.query(tt, GROUP_NAME_HITS, nameHits, false);
+        for (const r of nameHits) consider(r);
+      } else if (groupDays && !Number.isNaN(td)) {
+        for (let i = lowerBound(datedDays, td - window); i < dated.length && datedDays[i] <= td + window && scanned < SCAN_LIMIT; i++, scanned++) {
+          consider(dated[i]);
+        }
+      } else {
+        for (const r of dated) {
+          if (scanned++ >= SCAN_LIMIT) break;
+          consider(r);
+        }
       }
-    }
-    if (!(nameIndex && tt && tt.norm)) {
-      for (const r of undated) {
-        if (scanned++ >= SCAN_LIMIT) break;
-        consider(r);
+      if (!(nameIndex && tt && tt.norm)) {
+        for (const r of undated) {
+          if (scanned++ >= SCAN_LIMIT) break;
+          consider(r);
+        }
       }
+      if (pool.length < 2) continue;
+      pool.sort((x, y) => x.rank - y.rank || x.index - y.index);
+      found = findSubset(pool.slice(0, MAX_POOL), tAbs, allowed, 2, size);
+      if (!found && pool.length > MAX_POOL) found = findSmallSubsetInLargePool(pool.slice(0, 400), tAbs, allowed, size);
+      if (!found) continue;
     }
-    if (pool.length < 2) continue;
-    pool.sort((x, y) => x.rank - y.rank || x.index - y.index);
-    let found = findSubset(pool.slice(0, MAX_POOL), tAbs, allowed, 2, size);
-    if (!found && pool.length > MAX_POOL) found = findSmallSubsetInLargePool(pool.slice(0, 400), tAbs, allowed, size);
-    if (!found) continue;
     for (const r of found.indexes) groupUsed.add(r);
     targetUsed.add(t);
 

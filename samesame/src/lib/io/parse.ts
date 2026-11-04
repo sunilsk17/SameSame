@@ -108,6 +108,19 @@ export function rowsToTable(name: string, raw: Cell[][]): { table: Table; header
   return { table: { name, columns, rows: body }, headerRow };
 }
 
+/**
+ * The sheet to use when the user has not chosen one: the visible sheet with the most rows
+ * (a bank's HTML export often has a small title table before the transactions).
+ */
+export function defaultSheet(book: ParsedWorkbook): number {
+  const rank = (i: number) => (book.sheets[i].hidden ? -1 : book.sheets[i].table.rows.length);
+  let best = 0;
+  book.sheets.forEach((_, i) => {
+    if (rank(i) > rank(best)) best = i;
+  });
+  return best;
+}
+
 /** Turn raw sheets into tables, dropping sheets with no columns. */
 function toWorkbook(fileName: string, format: string, sheets: { name: string; rows: Cell[][]; hidden?: boolean }[]): ParsedWorkbook {
   const out: ParsedWorkbook = { fileName, format, sheets: [] };

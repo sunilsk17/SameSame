@@ -296,6 +296,107 @@ export function invoicesAndBankStatement(n: number, seed = 5, typoRate = 0.1): F
   };
 }
 
+// ------------------------------------------------------------------ books and bank (bank reconciliation)
+
+function fmtTally(day: number): string {
+  const d = iso(day);
+  return `${d.getUTCDate()}-${MONTHS[d.getUTCMonth()]}-${d.getUTCFullYear()}`;
+}
+
+/**
+ * A Tally-style bank book (Debit = money into the bank) against the bank's statement
+ * (Credit = money in). Covers receipts, NEFT and cheque payments that clear days later,
+ * unpresented cheques, deposits not yet credited, batch cheque deposits, bank charges and
+ * interest, recurring rent of the same amount, and refunds of the same amount in the other
+ * direction (which must not be paired with the original receipt).
+ */
+export function booksAndBank(n: number, seed = 6, typoRate = 0.1): Fixture {
+  const r = rng(seed);
+  const books: Cell[][] = [];
+  const lines: { day: number; desc: string; ref: string; dr: number; cr: number }[] = [];
+  const truth: TruthLink[] = [];
+  const customers = Array.from({ length: Math.max(8, Math.floor(n / 5)) }, () => companyName(r));
+  const vendors = Array.from({ length: Math.max(6, Math.floor(n / 8)) }, () => (r.chance(0.5) ? companyName(r) : personName(r)));
+  let vch = 1;
+  let chq = r.int(100, 900);
+  const book = (day: number, party: string, type: "Receipt" | "Payment", cents: number, cheque = "") => {
+    books.push([fmtTally(day), party, type, String(vch++), cheque, type === "Receipt" ? fmtINR(cents) : "", type === "Payment" ? fmtINR(cents) : ""]);
+    return books.length - 1;
+  };
+  const bank = (day: number, desc: string, ref: string, dr: number, cr: number) => {
+    lines.push({ day, desc, ref, dr, cr });
+    return lines.length - 1;
+  };
+  const landlord = personName(r);
+  const rent = r.int(15, 60) * 1000_00;
+  for (let m = 0; m < 3 && books.length < n; m++) {
+    const day = BASE_DAY + m * 30 + r.int(0, 4);
+    const a = book(day, `${landlord} (rent)`, "Payment", rent);
+    const b = bank(day + r.int(0, 2), `NEFT DR-${r.pick(IFSC)}0${r.int(100000, 999999)}-${landlord.toUpperCase()}-RENT`, `N${r.int(100000000, 999999999)}`, rent, 0);
+    truth.push({ aRows: [a], bRows: [b] });
+  }
+  while (books.length < n) {
+    const day = BASE_DAY + r.int(0, 85);
+    const roll = r.next();
+    if (roll < 0.42) {
+      const c = r.pick(customers), cents = amountCents(r);
+      const a = book(day, c, "Receipt", cents);
+      const b = bank(day + r.int(0, 2), creditNarration(r, noisyName(r, c, typoRate), []), `${r.int(100000000, 999999999)}`, 0, cents);
+      truth.push({ aRows: [a], bRows: [b] });
+    } else if (roll < 0.62) {
+      const v = r.pick(vendors), cents = amountCents(r);
+      const a = book(day, v, "Payment", cents);
+      const b = bank(day + r.int(0, 2), `NEFT DR-${r.pick(IFSC)}0${r.int(100000, 999999)}-${noisyName(r, v, typoRate).toUpperCase()}`, `N${r.int(100000000, 999999999)}`, cents, 0);
+      truth.push({ aRows: [a], bRows: [b] });
+    } else if (roll < 0.74) {
+      // Cheque payment: cleared 2-10 days later, quoting the cheque number.
+      const v = r.pick(vendors), cents = amountCents(r), no = String(chq++).padStart(6, "0");
+      const a = book(day, v, "Payment", cents, no);
+      const b = bank(day + r.int(2, 10), `CHQ PAID-MICR INWARD CLEARING-${no}-${noisyName(r, v, typoRate).toUpperCase()}`, no, cents, 0);
+      truth.push({ aRows: [a], bRows: [b] });
+    } else if (roll < 0.8) {
+      book(day, r.pick(vendors), "Payment", amountCents(r), String(chq++).padStart(6, "0")); // not presented yet
+    } else if (roll < 0.84) {
+      book(day, r.pick(customers), "Receipt", amountCents(r)); // deposited, not yet credited
+    } else if (roll < 0.92) {
+      // Batch deposit: 2-4 customer cheques recorded separately, credited as one line.
+      const k = r.int(2, 4);
+      const rows = Array.from({ length: k }, () => book(day, r.pick(customers), "Receipt", r.int(5_000_00, 2_00_000_00)));
+      const total = rows.reduce((s, i) => s + Math.round(Number(String(books[i][5]).replace(/,/g, "")) * 100), 0);
+      const b = bank(day + r.int(1, 3), `CLG CHQ DEPOSIT-SLIP ${r.int(1000, 9999)}-${k} CHQS`, "", 0, total);
+      truth.push({ aRows: rows, bRows: [b] });
+    } else {
+      // Receipt and a refund of the same amount to the same party a few days later.
+      const c = r.pick(customers), cents = amountCents(r);
+      const a1 = book(day, c, "Receipt", cents);
+      const a2 = book(day + r.int(1, 4), c, "Payment", cents);
+      const b1 = bank(day + r.int(0, 1), creditNarration(r, noisyName(r, c, typoRate), []), `${r.int(100000000, 999999999)}`, 0, cents);
+      const b2 = bank(day + r.int(4, 6), `NEFT DR-${r.pick(IFSC)}0${r.int(100000, 999999)}-${c.toUpperCase()}-REFUND`, `N${r.int(100000000, 999999999)}`, cents, 0);
+      truth.push({ aRows: [a1], bRows: [b1] }, { aRows: [a2], bRows: [b2] });
+    }
+  }
+  // Bank-only lines: charges and interest the books have not recorded yet.
+  for (let i = 0, extra = Math.max(2, Math.floor(n * 0.05)); i < extra; i++) {
+    if (r.chance(0.6)) bank(BASE_DAY + r.int(0, 90), r.pick(["CHRG: SMS ALERT", "GST ON CHARGES", "CHRG: NEFT", "ECS DR-INSURANCE"]), "", r.int(10_00, 2_000_00), 0);
+    else bank(BASE_DAY + r.int(0, 90), "INT.PD:SB INTEREST", "", 0, r.int(100_00, 5_000_00));
+  }
+  const order = lines.map((_, i) => i).sort((x, y) => lines[x].day - lines[y].day || x - y);
+  const newIndex = new Array<number>(order.length);
+  order.forEach((old, pos) => (newIndex[old] = pos));
+  for (const t of truth) t.bRows = t.bRows.map((x) => newIndex[x]).sort((x, y) => x - y);
+  let balance = 1_00_00_000_00;
+  const rows: Cell[][] = order.map((i) => {
+    const l = lines[i];
+    balance += l.cr - l.dr;
+    return [fmtDMY(l.day), fmtDMY(l.day), l.desc, l.ref, l.dr ? fmtPlain(l.dr) : "", l.cr ? fmtPlain(l.cr) : "", fmtPlain(balance)];
+  });
+  return {
+    a: { name: "bank-book.csv", columns: ["Date", "Particulars", "Vch Type", "Vch No.", "Chq No.", "Debit", "Credit"], rows: books },
+    b: { name: "bank-statement.csv", columns: ["Txn Date", "Value Date", "Description", "Ref No./Cheque No.", "Debit", "Credit", "Balance"], rows },
+    truth,
+  };
+}
+
 // ------------------------------------------------------------------ orders and payouts
 
 export function ordersAndPayouts(n: number, seed = 2): Fixture {

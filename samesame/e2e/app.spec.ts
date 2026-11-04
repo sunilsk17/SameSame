@@ -30,7 +30,7 @@ test("landing page runs the live demo without errors", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-for (const preset of ["payments-invoices", "payouts-orders", "missing-rows", "names", "versions"] as const) {
+for (const preset of ["payments-invoices", "bank-reconciliation", "payouts-orders", "missing-rows", "names", "versions"] as const) {
   test(`sample run matches the engine: ${preset}`, async ({ page }) => {
     const errors = trackErrors(page);
     const expected = await expectedSummary(preset);

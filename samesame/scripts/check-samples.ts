@@ -2,13 +2,14 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { autoConfig, runMatch, PRESET_ORDER } from "../src/lib/engine/index";
-import { parseFile } from "../src/lib/io/parse";
+import { defaultSheet, parseFile } from "../src/lib/io/parse";
 import { SAMPLES } from "../src/lib/samples";
 
 const dir = join(import.meta.dirname, "..", "public", "samples");
 const load = async (f: string) => {
   const buf = readFileSync(join(dir, f));
-  return (await parseFile(f, buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer)).sheets[0].table;
+  const book = await parseFile(f, buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer);
+  return book.sheets[defaultSheet(book)].table;
 };
 for (const preset of PRESET_ORDER) {
   const s = SAMPLES[preset];
