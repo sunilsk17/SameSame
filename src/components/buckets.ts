@@ -31,7 +31,7 @@ export function bucketLabel(b: Bucket, labelA: string, labelB: string): string {
 export function bucketHelp(b: Bucket, labelA: string, labelB: string): string {
   switch (b) {
     case "matched":
-      return "Paired, and every compared column agrees.";
+      return "Paired, and every compared column agrees. Unmatch a pair if it is wrong.";
     case "matched_diff":
       return "Paired, but some compared values differ. The differences are highlighted.";
     case "grouped":
@@ -39,8 +39,8 @@ export function bucketHelp(b: Bucket, labelA: string, labelB: string): string {
     case "review":
       return "Plausible pairs that need your decision. Accept with A, reject with R.";
     case "only_a":
-      return `Rows in ${labelA} with no partner in ${labelB}.`;
+      return `Rows in ${labelA} with no partner in ${labelB}. Select rows here and in the other list to match them by hand.`;
     case "only_b":
-      return `Rows in ${labelB} with no partner in ${labelA}.`;
+      return `Rows in ${labelB} with no partner in ${labelA}. Select rows here and in the other list to match them by hand.`;
   }
 }

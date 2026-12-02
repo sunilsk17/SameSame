@@ -1,10 +1,11 @@
 /**
- * Build the downloadable workbook: a summary tab plus one tab per result bucket.
+ * Downloads: an Excel workbook (a summary tab plus one tab per result bucket) and a single CSV.
+ * Both are built from the result as the user left it: review decisions, rows they unmatched
+ * and links they made by hand are applied (see ../review.ts).
  */
+import Papa from "papaparse";
 import writeExcelFile from "write-excel-file/universal";
 import { cellToString, PRESETS, type Bucket, type Cell, type MatchConfig, type MatchResult, type MatchRow, type Table } from "../engine";
-
-export type Decision = "accepted" | "rejected";
 
 export interface ExportInput {
   a: Table;
@@ -13,9 +14,11 @@ export interface ExportInput {
   labelB: string;
   config: MatchConfig;
   result: MatchResult;
-  /** Review decisions keyed by the row's index in result.rows. */
-  decisions: Map<number, Decision>;
+  /** The rows to write: the engine's result with the user's changes applied. */
+  rows: readonly MatchRow[];
   fingerprint?: string;
+  /** Number of manual changes, for the summary. */
+  changes?: number;
 }
 
 type SheetCell = string | number | boolean | Date | null | { value: Date; format: string };
@@ -35,22 +38,7 @@ export function bucketTitle(bucket: Bucket, labelA: string, labelB: string): str
   return BUCKET_TITLE[bucket];
 }
 
-/** Apply review decisions: accepted pairs count as matches, rejected ones split apart. */
-export function effectiveRows(result: MatchResult, decisions: Map<number, Decision>): MatchRow[] {
-  const out: MatchRow[] = [];
-  result.rows.forEach((r, i) => {
-    const d = decisions.get(i);
-    if (r.bucket !== "review" || !d) {
-      out.push(r);
-    } else if (d === "accepted") {
-      out.push({ ...r, bucket: r.diffs.length ? "matched_diff" : "matched", reason: `${r.reason} · accepted in review` });
-    } else {
-      for (const a of r.aRows) out.push({ bucket: "only_a", aRows: [a], bRows: [], confidence: 1, diffs: [], reason: "Rejected in review" });
-      for (const b of r.bRows) out.push({ bucket: "only_b", aRows: [], bRows: [b], confidence: 1, diffs: [], reason: "Rejected in review" });
-    }
-  });
-  return out;
-}
+const BUCKET_ORDER: Bucket[] = ["matched", "matched_diff", "grouped", "review", "only_a", "only_b"];
 
 function sheetName(s: string): string {
   return s.replace(/[[\]:*?/\\]/g, " ").slice(0, 31);
@@ -63,8 +51,7 @@ function toSheetCell(v: Cell): SheetCell {
 }
 
 export function buildSheets(input: ExportInput) {
-  const { a, b, labelA, labelB, config, result } = input;
-  const rows = effectiveRows(result, input.decisions);
+  const { a, b, labelA, labelB, config, result, rows } = input;
   const header = (s: string) => ({ value: s, fontWeight: "bold" as const });
   const resultHeader = [
     header("Group"),
@@ -78,7 +65,7 @@ export function buildSheets(input: ExportInput) {
   const blankB = b.columns.map(() => null);
   const diffText = (r: MatchRow) => r.diffs.map((d) => `${d.column}: ${cellToString(d.a)} → ${cellToString(d.b)}`).join("; ");
 
-  const order: Bucket[] = ["matched", "matched_diff", "grouped", "review", "only_a", "only_b"];
+  const order = BUCKET_ORDER;
   const counts = Object.fromEntries(order.map((k) => [k, 0])) as Record<Bucket, number>;
   const bucketSheets = order.map((bucket) => {
     const data: SheetCell[][] = [];
@@ -121,7 +108,11 @@ export function buildSheets(input: ExportInput) {
     ["Ignored rows", result.summary.ignored_a + result.summary.ignored_b],
     [],
     ["Column pairs", config.pairs.map((p) => `${p.a} ↔ ${p.b} (${p.role})`).join("; ")],
-    ["Settings", JSON.stringify({ groups: config.groups, rules: config.rules, match: config.matchThreshold, review: config.reviewThreshold })],
+    [
+      "Settings",
+      JSON.stringify({ groups: config.groups, rules: config.rules, consolidate: config.consolidate ?? null, match: config.matchThreshold, review: config.reviewThreshold }),
+    ],
+    ...(input.changes ? [["Changes made in review", input.changes] as SheetCell[]] : []),
     ...result.notes.map((n) => ["Note", n] as SheetCell[]),
     ...result.warnings.map((w) => ["Warning", w] as SheetCell[]),
     ["Engine version", result.engineVersion],
@@ -137,4 +128,43 @@ export async function exportWorkbook(input: ExportInput): Promise<Blob> {
   const sheets = buildSheets(input);
   // write-excel-file's multi-sheet signature takes an array of { data, sheet, ... }.
   return (await (writeExcelFile as unknown as (s: unknown) => { toBlob(): Promise<Blob> })(sheets).toBlob()) as Blob;
+}
+
+/**
+ * A cell that a spreadsheet would run as a formula (=, +, @, or - not followed by a number) gets
+ * a leading apostrophe, so opening the CSV cannot execute anything. Numbers keep their sign.
+ */
+export function csvSafe(v: string): string {
+  if (/^[=+@\t\r]/.test(v) || (/^-/.test(v) && !/^-[\d.,]+$/.test(v))) return "'" + v;
+  return v;
+}
+
+/** One CSV for the whole result: one line per row, with its result group, reason and differences. */
+export function buildCsv(input: ExportInput): string {
+  const { a, b, labelA, labelB, rows } = input;
+  const header = ["Result", "Group", "Confidence", "Why", "Differences", ...a.columns.map((c) => `${labelA}: ${c}`), ...b.columns.map((c) => `${labelB}: ${c}`)];
+  const lines: string[][] = [header];
+  for (const bucket of BUCKET_ORDER) {
+    let group = 0;
+    for (const r of rows) {
+      if (r.bucket !== bucket) continue;
+      group++;
+      const n = Math.max(r.aRows.length, r.bRows.length, 1);
+      const diffs = r.diffs.map((d) => `${d.column}: ${cellToString(d.a)} → ${cellToString(d.b)}`).join("; ");
+      for (let i = 0; i < n; i++) {
+        const ra = r.aRows[i], rb = r.bRows[i];
+        lines.push([
+          bucketTitle(bucket, labelA, labelB),
+          String(group),
+          bucket === "only_a" || bucket === "only_b" ? "" : String(Math.round(r.confidence * 100) / 100),
+          i === 0 ? r.reason : "",
+          i === 0 ? diffs : "",
+          ...a.columns.map((_, c) => (ra === undefined ? "" : cellToString(a.rows[ra][c] ?? null))),
+          ...b.columns.map((_, c) => (rb === undefined ? "" : cellToString(b.rows[rb][c] ?? null))),
+        ].map(csvSafe));
+      }
+    }
+  }
+  // A byte-order mark so Excel opens UTF-8 (names with accents, ₹) correctly.
+  return "\uFEFF" + Papa.unparse(lines, { newline: "\r\n" });
 }

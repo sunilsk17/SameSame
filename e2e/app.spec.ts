@@ -46,8 +46,9 @@ for (const preset of ["payments-invoices", "bank-reconciliation", "payouts-order
 test("user files never leave the browser", async ({ page }) => {
   await page.goto("/app/?preset=missing-rows");
   await page.waitForLoadState("networkidle");
-  const requests: string[] = [];
-  page.on("request", (r) => requests.push(`${r.method()} ${r.url()} ${r.postData() ?? ""}`));
+  const origin = new URL(page.url()).origin;
+  const requests: { method: string; url: string; body: string | null }[] = [];
+  page.on("request", (r) => requests.push({ method: r.method(), url: r.url(), body: r.postData() }));
   const secret = "ZETA-CONFIDENTIAL-4471";
   await page.getByTestId("input-a").setInputFiles({
     name: "ledger.csv",
@@ -63,8 +64,10 @@ test("user files never leave the browser", async ({ page }) => {
   await expect(page.getByTestId("count-matched")).toHaveText("2");
   await expect(page.getByTestId("count-only_a")).toHaveText("1");
   await expect(page.getByTestId("count-only_b")).toHaveText("1");
-  expect(requests.filter((r) => r.includes(secret))).toEqual([]);
-  expect(requests.filter((r) => !r.startsWith("GET"))).toEqual([]);
+  // The page may prefetch its own pages (GET/HEAD, no body). Nothing may carry data or go elsewhere.
+  expect(requests.filter((r) => r.url.includes(secret) || (r.body ?? "").includes(secret))).toEqual([]);
+  expect(requests.filter((r) => r.body !== null || !["GET", "HEAD"].includes(r.method))).toEqual([]);
+  expect(requests.filter((r) => !r.url.startsWith(origin))).toEqual([]);
 });
 
 test("works offline once the page has loaded", async ({ page, context }) => {
@@ -111,12 +114,15 @@ test("review decisions update the counts", async ({ page }) => {
   await page.getByTestId("tile-review").click();
   const before = await counts(page);
   test.skip(before.review === 0, "sample has nothing to review");
-  await page.getByRole("button", { name: "Accept" }).first().click();
+  const grid = page.getByTestId("results-grid");
+  await grid.getByRole("button", { name: "Accept" }).first().click();
+  await expect(page.getByTestId("count-review")).toHaveText(String(before.review - 1));
   const after = await counts(page);
   expect(after.review).toBe(before.review - 1);
   expect(after.matched + after.matched_diff).toBe(before.matched + before.matched_diff + 1);
-  await page.getByRole("button", { name: "Accept" }).first().click(); // toggle back
-  expect(await counts(page)).toEqual(before);
+  await page.getByTestId("tile-matched").click();
+  await page.getByTestId("undo").click();
+  await expect.poll(() => counts(page)).toEqual(before);
 });
 
 test("saved recipes are offered for matching files", async ({ page }) => {

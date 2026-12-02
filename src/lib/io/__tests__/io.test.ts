@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import writeXlsx from "write-excel-file/node";
 import { decodeText, detectHeaderRow, parseFile, rowsToTable } from "../parse";
-import { buildSheets, effectiveRows, exportWorkbook } from "../export";
+import { buildCsv, buildSheets, csvSafe, exportWorkbook } from "../export";
 import { autoConfig, runMatch, type Table } from "../../engine";
 
 const enc = (s: string) => new TextEncoder().encode(s).buffer as ArrayBuffer;
@@ -59,7 +59,7 @@ describe("export", () => {
   const result = runMatch(a, b, { ...config, pairs: [...config.pairs, { a: "Amount", b: "Paid", role: "compare" }] });
 
   it("writes a summary and one tab per bucket", () => {
-    const sheets = buildSheets({ a, b, labelA: "Ledger", labelB: "Bank", config, result, decisions: new Map() });
+    const sheets = buildSheets({ a, b, labelA: "Ledger", labelB: "Bank", config, result, rows: result.rows });
     expect(sheets.map((s) => s.sheet)).toEqual([
       "Summary", "Matched", "Matched with differences", "Grouped", "Needs review", "Only in Ledger", "Only in Bank",
     ]);
@@ -67,13 +67,20 @@ describe("export", () => {
     expect(diffSheet.length).toBe(2);
     expect(String((diffSheet[1] as unknown[])[3])).toBe("Amount ↔ Paid: 20 → 25");
   });
-  it("applies review decisions", () => {
-    const fake = { ...result, rows: [{ bucket: "review" as const, aRows: [0], bRows: [0], confidence: 0.7, diffs: [], reason: "x" }] };
-    expect(effectiveRows(fake, new Map([[0, "accepted"]]))[0].bucket).toBe("matched");
-    expect(effectiveRows(fake, new Map([[0, "rejected"]])).map((r) => r.bucket)).toEqual(["only_a", "only_b"]);
+  it("writes one CSV with a result column and neutralised formulas", () => {
+    const evil: Table = { name: "e.csv", columns: ["ID", "Amount"], rows: [["=HYPERLINK(\"http://x\")", "-12.50"], ["@SUM(A1)", "-x"]] };
+    const res = runMatch(evil, evil, autoConfig(evil, evil, "missing-rows"));
+    const csv = buildCsv({ a: evil, b: evil, labelA: "Ledger", labelB: "Bank", config, result: res, rows: res.rows });
+    expect(csv.startsWith("\uFEFFResult,Group,Confidence,Why,Differences,Ledger: ID,Ledger: Amount,Bank: ID,Bank: Amount")).toBe(true);
+    expect(csv).toContain(`'=HYPERLINK`);
+    expect(csv).toContain("'@SUM(A1)");
+    expect(csv).toContain(",-12.50,");
+    expect(csvSafe("-x")).toBe("'-x");
+    expect(csvSafe("-1,234.50")).toBe("-1,234.50");
+    expect(csvSafe("Acme")).toBe("Acme");
   });
   it("produces an .xlsx blob", async () => {
-    const blob = await exportWorkbook({ a, b, labelA: "A", labelB: "B", config, result, decisions: new Map() });
+    const blob = await exportWorkbook({ a, b, labelA: "A", labelB: "B", config, result, rows: result.rows });
     expect(blob.size).toBeGreaterThan(1000);
     const head = new Uint8Array(await blob.arrayBuffer()).slice(0, 2);
     expect([...head]).toEqual([0x50, 0x4b]);
