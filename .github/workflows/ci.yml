@@ -1,31 +1,28 @@
-name: SameSame
+name: CI
 
 on:
   push:
-    paths: ["samesame/**", ".github/workflows/samesame.yml"]
+    branches: [main]
   pull_request:
-    paths: ["samesame/**", ".github/workflows/samesame.yml"]
   workflow_dispatch:
 
-concurrency:
-  group: samesame-${{ github.ref }}
-  cancel-in-progress: true
+permissions:
+  contents: read
 
-defaults:
-  run:
-    working-directory: samesame
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: npm
-          cache-dependency-path: samesame/package-lock.json
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
@@ -38,11 +35,11 @@ jobs:
         if: failure()
         with:
           name: playwright-report
-          path: samesame/playwright-report
+          path: playwright-report
           retention-days: 7
 
-  # Optional: publish to GitHub Pages. Off until you set the repository variable
-  # DEPLOY_PAGES=true and enable Pages (Settings → Pages → Source: GitHub Actions).
+  # Optional: publish to GitHub Pages. Off until the repository variable DEPLOY_PAGES is
+  # "true" and Pages is enabled (Settings → Pages → Source: GitHub Actions).
   deploy-pages:
     if: github.ref == 'refs/heads/main' && vars.DEPLOY_PAGES == 'true'
     needs: test
@@ -57,9 +54,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: npm
-          cache-dependency-path: samesame/package-lock.json
       - run: npm ci
       - run: npm run build
         env:
@@ -68,6 +64,6 @@ jobs:
       - run: touch out/.nojekyll
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: samesame/out
+          path: out
       - id: deployment
         uses: actions/deploy-pages@v4

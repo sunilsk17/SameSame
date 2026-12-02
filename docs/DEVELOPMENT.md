@@ -6,7 +6,6 @@
 - For end-to-end tests: Chromium for Playwright (`npx playwright install chromium`; CI uses `--with-deps`)
 
 ```bash
-cd samesame
 npm install
 npm run dev
 ```
