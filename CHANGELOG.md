@@ -45,5 +45,5 @@ All notable changes to SameSame. The format follows [Keep a Changelog](https://k
 
 First version: five tasks (payments ↔ invoices, payouts ↔ orders, missing rows, lists of people, two versions), CSV/TSV/XLSX reading with header detection, fee learning, grouped matching, review of uncertain pairs, Excel export with an input fingerprint, recipes in the browser, landing and task pages, and unit, property-based, accuracy and end-to-end tests.
 
-[0.2.0]: https://github.com/sunilsk17/samesame/compare/v0.1.0...v0.2.0
-[0.1.0]: https://github.com/sunilsk17/samesame/releases/tag/v0.1.0
+[0.2.0]: https://github.com/sunilsk17/SameSame/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/sunilsk17/SameSame/releases/tag/v0.1.0

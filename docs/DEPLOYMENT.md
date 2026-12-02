@@ -7,7 +7,7 @@ SameSame builds to plain static files: `npm run build` writes `out/`, including 
 | Variable | Example | Effect |
 | --- | --- | --- |
 | `NEXT_PUBLIC_SITE_URL` | `https://samesame.example.com` | Absolute URLs for the sitemap, robots.txt and Open Graph. Without it the sitemap is empty. |
-| `BASE_PATH` | `/samesame` | Serve from a sub-path (needed for GitHub Pages project sites). The service worker and manifest follow it. |
+| `BASE_PATH` | `/SameSame` | Serve from a sub-path (needed for GitHub Pages project sites). The service worker and manifest follow it. |
 
 ## Vercel
 

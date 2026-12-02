@@ -14,13 +14,13 @@
     "offline",
     "nextjs"
   ],
-  "homepage": "https://github.com/sunilsk17/samesame#readme",
+  "homepage": "https://github.com/sunilsk17/SameSame#readme",
   "bugs": {
-    "url": "https://github.com/sunilsk17/samesame/issues"
+    "url": "https://github.com/sunilsk17/SameSame/issues"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/sunilsk17/samesame.git"
+    "url": "git+https://github.com/sunilsk17/SameSame.git"
   },
   "license": "MIT",
   "author": "sunilsk17",

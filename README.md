@@ -1,6 +1,6 @@
 # SameSame
 
-[![CI](https://github.com/sunilsk17/samesame/actions/workflows/ci.yml/badge.svg)](https://github.com/sunilsk17/samesame/actions/workflows/ci.yml)
+[![CI](https://github.com/sunilsk17/SameSame/actions/workflows/ci.yml/badge.svg)](https://github.com/sunilsk17/SameSame/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 **Two spreadsheets in. Every match, gap and mismatch out. Nothing uploaded.**
