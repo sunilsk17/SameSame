@@ -977,7 +977,8 @@ function runMatchCore(a: Table, b: Table, config: MatchConfig, onProgress?: Prog
   for (const pp of amountPairs) {
     pp.signRelation = learnSignRelation(pp, edges, matchT);
     if (pp.signRelation === -1) {
-      notes.push(`${pp.pair.a} and ${pp.pair.b} record money in and money out with opposite signs (as books and a bank statement do), so directions were compared accordingly.`);
+      const cols = pp.pair.a === pp.pair.b ? `The two files' "${pp.pair.a}" columns` : `"${pp.pair.a}" and "${pp.pair.b}"`;
+      notes.push(`${cols} record money in and money out with opposite signs (as books and a bank statement do), so directions were compared accordingly.`);
     }
     if (pp.pair.matchSign && pp.signRelation !== 0) enforceSign = true;
   }

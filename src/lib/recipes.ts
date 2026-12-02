@@ -1,4 +1,3 @@
-"use client";
 import { PRESETS } from "./engine/presets";
 import type { ColumnPair, ColumnRole, MatchConfig, PresetId, Rule } from "./engine/types";
 
@@ -77,11 +76,11 @@ export function recipesToFile(list: Recipe[]): string {
 }
 
 /**
- * Read recipes from a file made by recipesToFile. Everything is checked, because the file may
+ * Read the recipes in a file made by recipesToFile. Everything is checked, because the file may
  * come from someone else: unknown presets, malformed pairs or rules make a recipe invalid.
- * Valid recipes are added (replacing ones with the same name); returns what happened.
+ * Pure (no storage), so the command-line tool can use it too.
  */
-export function importRecipes(text: string): { added: number; skipped: number } {
+export function parseRecipeFile(text: string): { recipes: Recipe[]; skipped: number } {
   let data: unknown;
   try {
     data = JSON.parse(text);
@@ -90,12 +89,17 @@ export function importRecipes(text: string): { added: number; skipped: number } 
   }
   const list = Array.isArray(data) ? data : isObject(data) && data.format === FILE_FORMAT && Array.isArray(data.recipes) ? data.recipes : null;
   if (!list) throw new Error("This is not a SameSame recipe file.");
-  const valid = list.map(validRecipe);
-  const good = valid.filter((r): r is Recipe => r !== null);
-  const names = new Set(good.map((r) => r.name));
+  const recipes = list.map(validRecipe).filter((r): r is Recipe => r !== null);
+  return { recipes, skipped: list.length - recipes.length };
+}
+
+/** Add the valid recipes from a file to this browser (replacing ones with the same name). */
+export function importRecipes(text: string): { added: number; skipped: number } {
+  const { recipes, skipped } = parseRecipeFile(text);
+  const names = new Set(recipes.map((r) => r.name));
   const kept = loadRecipes().filter((r) => !names.has(r.name));
-  store([...good.map((r) => ({ ...r, id: newId() })), ...kept].slice(0, MAX_RECIPES));
-  return { added: good.length, skipped: valid.length - good.length };
+  store([...recipes.map((r) => ({ ...r, id: newId() })), ...kept].slice(0, MAX_RECIPES));
+  return { added: recipes.length, skipped };
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);

@@ -16,7 +16,9 @@
     "test:e2e": "playwright test",
     "check": "npm run typecheck && npm test && npm run build && playwright test",
     "samples:check": "tsx scripts/check-samples.ts",
-    "icons": "node scripts/make-icons.mjs"
+    "icons": "node scripts/make-icons.mjs",
+    "cli": "tsx src/cli/bin.ts",
+    "build:cli": "esbuild src/cli/bin.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/samesame.mjs --banner:js=\"import { createRequire as nodeRequire } from 'node:module'; const require = nodeRequire(import.meta.url);\" --log-level=warning"
   },
   "engines": {
     "node": ">=22.12"
@@ -40,10 +42,14 @@
     "@types/papaparse": "^5.5.2",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "esbuild": "^0.28.2",
     "fast-check": "^4.10.2",
     "tailwindcss": "^4.3.4",
     "tsx": "^4.23.15",
     "typescript": "^5.9.3",
     "vitest": "^5.1.0"
+  },
+  "bin": {
+    "samesame": "dist/samesame.mjs"
   }
 }
