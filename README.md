@@ -9,6 +9,8 @@ SameSame reconciles two Excel or CSV files in your browser: payments against inv
 
 Everything runs on your device. The site is a static export with no backend, the browser is told to refuse connections to any other server, and after the first visit it works with no internet connection at all.
 
+**Try it: [sunilsk17.github.io/SameSame](https://sunilsk17.github.io/SameSame/)** (sample files included).
+
 ## What it does
 
 | Task | Typical files | What is special |

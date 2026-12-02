@@ -25,6 +25,7 @@ The dev server has no Content-Security-Policy and no service worker (both would 
 | `npm run cli -- a.csv b.xlsx` | Running the command-line tool from source |
 | `npm run build:cli` | Bundling the CLI to `dist/samesame.mjs` |
 | `npm run icons` | After changing the logo (`scripts/make-icons.mjs`) |
+| `LIVE_URL=… npm run test:live` | Checking a deployed site (CI runs it after each GitHub Pages deploy) |
 
 ## Testing strategy
 

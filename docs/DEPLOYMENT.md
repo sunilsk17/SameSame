@@ -28,11 +28,7 @@ Both read `public/_headers` (copied to `out/_headers`), which adds the security 
 
 ## GitHub Pages
 
-The workflow `.github/workflows/ci.yml` has a `deploy-pages` job that runs on `main` only when the repository variable `DEPLOY_PAGES` is `true`:
-
-1. **Settings → Pages → Source: GitHub Actions.** Pages on a private repository needs a paid plan; public repositories are free.
-2. **Settings → Secrets and variables → Actions → Variables:** add `DEPLOY_PAGES = true`.
-3. Push to `main`. The job builds with `BASE_PATH=/<repository name>` and publishes `out/`.
+The repository deploys itself: in **Settings → Pages**, set **Source** to **GitHub Actions**. After the tests pass on every push to `main`, the `deploy-pages` job in `.github/workflows/ci.yml` builds the site with the sub-path and address from the Pages configuration (`/SameSame` and `https://<user>.github.io/SameSame` by default, or a custom domain), publishes it, and the `smoke` job then tests the live site (`e2e/live`).
 
 GitHub Pages cannot send custom headers; the page's own `<meta>` policy still applies (everything except `frame-ancestors`).
 
@@ -41,6 +37,14 @@ GitHub Pages cannot send custom headers; the page's own `<meta>` policy still ap
 Every page carries the Content-Security-Policy from `src/lib/csp.ts` as a `<meta>` tag. Hosts that support headers also get it from `public/_headers` or `vercel.json`, together with `frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` and a restrictive `Permissions-Policy`. A unit test keeps the three copies identical. If you host elsewhere, send the same headers, and serve `sw.js` with `Cache-Control: no-cache` so updates reach users promptly.
 
 ## After deploying
+
+Run the live checks against any deployment:
+
+```bash
+LIVE_URL=https://your-site.example/ npm run test:live
+```
+
+They load every page, reconcile every sample, check the security policy, install and offline use, the sitemap and the 404 page. By hand:
 
 - Open `/app/`, load a sample, reconcile, and download the report.
 - In the browser's developer tools, check the Network tab shows no requests while reconciling, and that the Console shows no CSP errors.

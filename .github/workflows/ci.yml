@@ -42,18 +42,26 @@ jobs:
           path: playwright-report
           retention-days: 7
 
-  # Optional: publish to GitHub Pages. Off until the repository variable DEPLOY_PAGES is
-  # "true" and Pages is enabled (Settings → Pages → Source: GitHub Actions).
+  # Publishes the site to GitHub Pages (Settings → Pages → Source: GitHub Actions) after the
+  # tests pass on main. The sub-path and URL come from the Pages configuration, so a custom
+  # domain needs no change here.
   deploy-pages:
-    if: github.ref == 'refs/heads/main' && vars.DEPLOY_PAGES == 'true'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: test
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     permissions:
       pages: write
       id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
+    outputs:
+      page_url: ${{ steps.deployment.outputs.page_url }}
+      version: ${{ steps.version.outputs.cache }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v6
@@ -61,13 +69,48 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      - id: pages
+        uses: actions/configure-pages@v5
       - run: npm run build
         env:
-          BASE_PATH: /${{ github.event.repository.name }}
-          NEXT_PUBLIC_SITE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
+          BASE_PATH: ${{ steps.pages.outputs.base_path }}
+          NEXT_PUBLIC_SITE_URL: ${{ steps.pages.outputs.base_url }}
+      - id: version
+        run: echo "cache=$(grep -o 'samesame-[0-9a-f]*' out/sw.js | head -1)" >> "$GITHUB_OUTPUT"
       - run: touch out/.nojekyll
       - uses: actions/upload-pages-artifact@v5
         with:
           path: out
       - id: deployment
         uses: actions/deploy-pages@v5
+
+  # Checks the deployed site itself: pages, samples, privacy policy, offline use.
+  smoke:
+    needs: deploy-pages
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      LIVE_URL: ${{ needs.deploy-pages.outputs.page_url }}
+      CI: "true"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Wait until the new version is served
+        run: |
+          for i in $(seq 1 36); do
+            curl -fsS "${LIVE_URL}sw.js" | grep -q "${{ needs.deploy-pages.outputs.version }}" && exit 0
+            sleep 10
+          done
+          echo "The new version was not served within 6 minutes." && exit 1
+      - run: npm run test:live
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report-live
+          path: playwright-report-live
+          retention-days: 7

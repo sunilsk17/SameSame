@@ -3,6 +3,8 @@ import { defineConfig, devices } from "@playwright/test";
 // Run `npm run build` first; the tests use the static export in ./out.
 export default defineConfig({
   testDir: "e2e",
+  // e2e/live checks a deployed site (npm run test:live), not the local build.
+  testIgnore: /live\//,
   timeout: 60_000,
   fullyParallel: true,
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",

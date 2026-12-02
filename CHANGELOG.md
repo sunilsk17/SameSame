@@ -26,7 +26,7 @@ All notable changes to SameSame. The format follows [Keep a Changelog](https://k
 
 ### Changed
 
-- The project lives at the repository root; CI runs with read-only permissions.
+- The project lives at the repository root; CI runs with read-only permissions, deploys to GitHub Pages from `main` and then tests the live site.
 - Faster matching: banded edit distance, leaner text index, fewer re-ranked candidates. Payments ↔ invoices at 20,000 rows went from 13.7 s to 4.6 s on the benchmark machine, with equal or better accuracy.
 - Names inside long descriptions are compared word run by word run, so bank typos and truncation are forgiven, and are no longer reported as differences.
 - Light-mode status colours are slightly darker to meet WCAG AA contrast.
