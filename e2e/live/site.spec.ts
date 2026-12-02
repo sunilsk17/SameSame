@@ -83,6 +83,16 @@ test("sitemap and robots point at the site", async ({ request }) => {
   expect(await (await request.get(at("robots.txt"))).text()).toContain(`Sitemap: ${at("sitemap.xml")}`);
 });
 
+test("link previews have an image that loads", async ({ page, request }) => {
+  await page.goto(BASE);
+  const image = await page.locator('meta[property="og:image"]').getAttribute("content");
+  expect(image).toBe(at("og-image.png"));
+  const res = await request.get(image!);
+  expect(res.status()).toBe(200);
+  expect(res.headers()["content-type"]).toBe("image/png");
+  await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute("content", "summary_large_image");
+});
+
 test("unknown addresses get the site's own 404 page", async ({ page }) => {
   const res = await page.goto(at("no-such-page/"));
   expect(res?.status()).toBe(404);

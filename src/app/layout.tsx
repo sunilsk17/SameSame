@@ -7,11 +7,21 @@ import { BASE_PATH, SITE } from "@/lib/site";
 import { TASKS } from "@/lib/tasks";
 import "./globals.css";
 
+const SOCIAL_IMAGE = {
+  url: "/og-image.png",
+  width: 1200,
+  height: 630,
+  alt: `${SITE.name}: two spreadsheets in, every match, gap and mismatch out, nothing uploaded`,
+};
+
 export const metadata: Metadata = {
   title: { default: `${SITE.name}: compare and reconcile two spreadsheets privately`, template: `%s · ${SITE.name}` },
   description: SITE.description,
   metadataBase: SITE.url ? new URL(SITE.url) : undefined,
-  openGraph: { title: SITE.name, description: SITE.description, type: "website" },
+  // A plain file rather than the opengraph-image convention: with a sub-path (GitHub Pages) the
+  // convention's URL gets the sub-path twice. Rendered by scripts/make-social-image.tsx.
+  openGraph: { title: SITE.name, description: SITE.description, type: "website", siteName: SITE.name, images: [SOCIAL_IMAGE] },
+  twitter: { card: "summary_large_image", title: SITE.name, description: SITE.description, images: [SOCIAL_IMAGE] },
   applicationName: SITE.name,
   appleWebApp: { title: SITE.name, capable: true },
 };
