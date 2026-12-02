@@ -10,9 +10,9 @@
   --accent: #4338ca;
   --accent-fg: #ffffff;
   --accent-soft: #eceefe;
-  --b-matched: #15803d;
+  --b-matched: #15703a;
   --b-matched-soft: #e6f4ea;
-  --b-diff: #b45309;
+  --b-diff: #9a4a0a;
   --b-diff-soft: #fcf1df;
   --b-grouped: #1d4ed8;
   --b-grouped-soft: #e7eeff;
@@ -20,7 +20,7 @@
   --b-review-soft: #f3e9fd;
   --b-only-a: #be123c;
   --b-only-a-soft: #fde9ed;
-  --b-only-b: #c2410c;
+  --b-only-b: #b13a0b;
   --b-only-b-soft: #fdeee4;
   color-scheme: light;
 }
