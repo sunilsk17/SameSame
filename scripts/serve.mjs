@@ -10,6 +10,7 @@ const types = {
   ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon", ".txt": "text/plain",
   ".xml": "application/xml", ".csv": "text/csv", ".woff2": "font/woff2", ".wasm": "application/wasm",
   ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  ".xls": "application/vnd.ms-excel", ".webmanifest": "application/manifest+json",
 };
 
 createServer(async (req, res) => {

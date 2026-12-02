@@ -1,7 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import { Logo } from "@/components/Logo";
-import { SITE } from "@/lib/site";
+import { ServiceWorker } from "@/components/ServiceWorker";
+import { CONTENT_SECURITY_POLICY } from "@/lib/csp";
+import { BASE_PATH, SITE } from "@/lib/site";
 import { TASKS } from "@/lib/tasks";
 import "./globals.css";
 
@@ -10,7 +12,8 @@ export const metadata: Metadata = {
   description: SITE.description,
   metadataBase: SITE.url ? new URL(SITE.url) : undefined,
   openGraph: { title: SITE.name, description: SITE.description, type: "website" },
-  icons: { icon: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='7' width='17' height='17' rx='4' fill='none' stroke='%234338ca' stroke-width='2.4'/%3E%3Crect x='12' y='8' width='17' height='17' rx='4' fill='%234338ca' fill-opacity='.2' stroke='%234338ca' stroke-width='2.4'/%3E%3C/svg%3E" },
+  applicationName: SITE.name,
+  appleWebApp: { title: SITE.name, capable: true },
 };
 
 export const viewport: Viewport = {
@@ -23,7 +26,12 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
+      <head>
+        {/* Production only: the dev server needs websockets and eval for hot reloading. */}
+        {process.env.NODE_ENV === "production" ? <meta httpEquiv="Content-Security-Policy" content={CONTENT_SECURITY_POLICY} /> : null}
+      </head>
       <body className="min-h-screen flex flex-col">
+        <ServiceWorker basePath={BASE_PATH} />
         <header className="sticky top-0 z-30 border-b border-line bg-bg/90 backdrop-blur">
           <div className="mx-auto flex h-14 max-w-6xl items-center gap-4 px-4">
             <Link href="/" className="flex items-center gap-2 font-semibold text-fg">

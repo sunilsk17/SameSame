@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "next build && node scripts/postbuild.mjs",
     "start": "node scripts/serve.mjs out 3000",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
@@ -15,7 +15,8 @@
     "samples": "tsx scripts/generate-samples.ts",
     "test:e2e": "playwright test",
     "check": "npm run typecheck && npm test && npm run build && playwright test",
-    "samples:check": "tsx scripts/check-samples.ts"
+    "samples:check": "tsx scripts/check-samples.ts",
+    "icons": "node scripts/make-icons.mjs"
   },
   "engines": {
     "node": ">=22.12"
