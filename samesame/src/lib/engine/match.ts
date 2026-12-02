@@ -28,6 +28,7 @@ import type {
   MatchResult,
   MatchRow,
   MatchSummary,
+  DateOrder,
   ProgressFn,
   Side,
   Table,
@@ -98,7 +99,17 @@ function applyStrip(raw: string, prefixes: string[]): string {
   return raw;
 }
 
-function prepareColumn(table: Table, idx: number, role: ColumnRole, pair: ColumnPair, prefixes: string[]): PreparedCol {
+/** Day/month order of a date column, inferred from up to 2,000 text values. */
+function inferColumnOrder(table: Table, idx: number): DateOrder {
+  const sample: string[] = [];
+  for (let r = 0; r < table.rows.length && sample.length < 2000; r++) {
+    const v = table.rows[r][idx];
+    if (typeof v === "string" && v.trim()) sample.push(v);
+  }
+  return inferDateOrder(sample) ?? "auto";
+}
+
+function prepareColumn(table: Table, idx: number, role: ColumnRole, pair: ColumnPair, prefixes: string[], order?: DateOrder): PreparedCol {
   const n = table.rows.length;
   const raw = (r: number) => {
     const v = table.rows[r][idx] ?? null;
@@ -130,18 +141,11 @@ function prepareColumn(table: Table, idx: number, role: ColumnRole, pair: Column
       return { role, cents };
     }
     case "date": {
-      let order = pair.dateOrder ?? "auto";
-      if (order === "auto") {
-        const sample: string[] = [];
-        for (let r = 0; r < n && sample.length < 2000; r++) {
-          const v = table.rows[r][idx];
-          if (typeof v === "string" && v.trim()) sample.push(v);
-        }
-        order = inferDateOrder(sample) ?? "auto";
-      }
+      let dateOrder = order ?? pair.dateOrder ?? "auto";
+      if (dateOrder === "auto") dateOrder = inferColumnOrder(table, idx);
       const days = new Float64Array(n);
       for (let r = 0; r < n; r++) {
-        const d = parseDate(raw(r), order);
+        const d = parseDate(raw(r), dateOrder);
         days[r] = d === null ? NaN : d;
       }
       return { role, days };
@@ -194,7 +198,10 @@ function activeRows(table: Table, side: Side, config: MatchConfig): { rows: numb
   return { rows, ignored };
 }
 
-function preparePairs(a: Table, b: Table, config: MatchConfig, warnings: string[]): PreparedPair[] {
+/** Per-pair date orders to use instead of inferring them (explaining rows taken from a larger file). */
+type OrderOverride = Map<ColumnPair, { a: DateOrder; b: DateOrder }>;
+
+function preparePairs(a: Table, b: Table, config: MatchConfig, warnings: string[], orders?: OrderOverride): PreparedPair[] {
   const out: PreparedPair[] = [];
   for (const pair of config.pairs) {
     const ia = a.columns.indexOf(pair.a);
@@ -218,8 +225,8 @@ function preparePairs(a: Table, b: Table, config: MatchConfig, warnings: string[
       ib,
       weight: pair.weight ?? DEFAULT_WEIGHTS[pair.role],
       required: pair.required ?? false,
-      a: prepareColumn(a, ia, pair.role, pair, prefixesA),
-      b: prepareColumn(b, ib, pair.role, pair, prefixesB),
+      a: prepareColumn(a, ia, pair.role, pair, prefixesA, orders?.get(pair)?.a),
+      b: prepareColumn(b, ib, pair.role, pair, prefixesB, orders?.get(pair)?.b),
       absCents: Math.round((t.abs ?? 0) * 100),
       ratio: 1,
       signRelation: 0,
@@ -693,6 +700,55 @@ function leftoverReason(other: string, near: number | undefined, empty: string[]
   if (empty.length) parts.push(`${empty.join(" and ")} ${empty.length === 1 ? "is" : "are"} empty`);
   else if (near) parts.push(`closest candidate scored ${Math.round(near * 100)}%`);
   return parts.length ? `No partner in ${other} (${parts[0]})` : `No partner in ${other}`;
+}
+
+// ------------------------------------------------------------------ manual links
+
+export interface LinkExplanation {
+  reason: string;
+  diffs: CellDiff[];
+  /** Engine score for a one-to-one pair (0 when the rows would never match on their own). */
+  confidence: number;
+}
+
+/**
+ * Explain a link the user made by hand, in the same words the engine uses: compared fields for
+ * one row on each side, the totals for several. Ambiguous dates are read the way the full
+ * columns are, not just the selected rows.
+ */
+export function explainLink(a: Table, b: Table, config: MatchConfig, aRows: number[], bRows: number[]): LinkExplanation {
+  const orders: OrderOverride = new Map();
+  for (const p of config.pairs) {
+    if (p.role !== "date") continue;
+    const ia = a.columns.indexOf(p.a), ib = b.columns.indexOf(p.b);
+    if (ia < 0 || ib < 0) continue;
+    const set = p.dateOrder && p.dateOrder !== "auto" ? p.dateOrder : null;
+    orders.set(p, { a: set ?? inferColumnOrder(a, ia), b: set ?? inferColumnOrder(b, ib) });
+  }
+  const sa: Table = { ...a, rows: aRows.map((r) => a.rows[r]) };
+  const sb: Table = { ...b, rows: bRows.map((r) => b.rows[r]) };
+  const pairs = preparePairs(sa, sb, { ...config, consolidate: null }, [], orders);
+  if (aRows.length === 1 && bRows.length === 1) {
+    const comps = pairs.filter((pp) => pp.pair.role !== "compare").map((pp) => compareComponent(pp, 0, 0));
+    const scored = scorePair(pairs, 0, 0);
+    const what = describe(comps);
+    return { reason: what ? `Matched by you · ${what}` : "Matched by you", diffs: diffsFor(pairs, sa, sb, 0, 0), confidence: scored ? round(scored.score) : 0 };
+  }
+  const amount = pairs.find((pp) => pp.pair.role === "amount");
+  const parts = [`Matched by you · ${aRows.length} row${aRows.length === 1 ? "" : "s"} in A with ${bRows.length} in B`];
+  if (amount) {
+    const total = (col: PreparedCol, n: number) => {
+      let s = 0;
+      for (let r = 0; r < n; r++) {
+        const c = (col as AmountCol).cents[r];
+        if (!Number.isNaN(c)) s += Math.abs(c);
+      }
+      return s;
+    };
+    const ta = total(amount.a, aRows.length), tb = total(amount.b, bRows.length);
+    parts.push(ta === tb ? `totals equal (${formatAmount(ta)})` : `totals ${formatAmount(ta)} and ${formatAmount(tb)}, difference ${formatAmount(Math.abs(ta - tb))}`);
+  }
+  return { reason: parts.join(" · "), diffs: [], confidence: 0 };
 }
 
 // ------------------------------------------------------------------ main entry
