@@ -18,7 +18,7 @@ The business also has structural noise, per-user headless-browser costs, bot blo
 
 ## The 2026 pattern
 
-Simple utilities now attract many AI-built clones within months. Research found clones for exam photo resizers, Splitwise alternatives, lab-report trackers, wedding gift registers and career-page job alerts. Meanwhile AI agents inside Excel (such as Copilot Agent Mode) absorb simple spreadsheet chores.
+Simple utilities now attract many AI-built clones within months. Research found clones for exam photo resizers, Splitwise alternatives, lab-report trackers, wedding gift registers and career-page job alerts. Meanwhile AI assistants inside Excel (such as Copilot Agent Mode) absorb simple spreadsheet chores.
 
 What survives is hard engineering on messy data, privacy, network effects or curated data.
 
