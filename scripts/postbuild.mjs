@@ -7,7 +7,7 @@ import { join, relative, sep } from "node:path";
 
 const out = join(import.meta.dirname, "..", "out");
 const base = (process.env.BASE_PATH ?? "").replace(/\/$/, "");
-const SKIP = new Set(["sw.js", ".nojekyll"]);
+const SKIP = new Set(["sw.js", ".nojekyll", "_headers"]);
 
 function walk(dir) {
   return readdirSync(dir).flatMap((name) => {

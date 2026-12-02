@@ -1,0 +1,46 @@
+name: Bug report
+description: Something does not work, or rows were matched wrongly.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. **Please never attach real bank, customer or payroll files.** Make a small pair of files with made-up values that shows the problem.
+        Security problems go through private vulnerability reporting instead (see SECURITY.md).
+  - type: dropdown
+    id: task
+    attributes:
+      label: Task
+      options:
+        - Match payments to invoices
+        - Reconcile books with the bank
+        - Reconcile payouts with orders
+        - Find missing rows
+        - Match two lists of people
+        - Compare two versions
+        - Command-line tool
+        - Not about matching (site, files, export)
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      placeholder: Invoice INV-1023 and the payment quoting it ended up in "Only in Invoices"; I expected them to be matched.
+    validations:
+      required: true
+  - type: textarea
+    id: files
+    attributes:
+      label: Example files
+      description: Drag in a small CSV or Excel pair with made-up values, or paste a few rows of each file (header included).
+  - type: input
+    id: env
+    attributes:
+      label: Browser and system
+      placeholder: Chrome 131 on Windows 11 / Node 22 for the CLI
+  - type: input
+    id: version
+    attributes:
+      label: Engine version
+      description: Shown in the Summary tab of the Excel report, or by `samesame --version`.

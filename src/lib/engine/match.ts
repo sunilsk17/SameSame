@@ -34,7 +34,7 @@ import type {
   Table,
 } from "./types";
 
-export const ENGINE_VERSION = "0.1.0";
+export const ENGINE_VERSION = "0.2.0";
 
 export const DEFAULT_MATCH_THRESHOLD = 0.82;
 export const DEFAULT_REVIEW_THRESHOLD = 0.6;

@@ -75,7 +75,7 @@ export const TASKS: Task[] = [
     faq: [
       { q: "How does it handle fees?", a: "From rows matched by order ID it measures the ratio between payout and order amounts. If that ratio is consistent, the remaining rows are compared after the same deduction, and the explanation says so." },
       { q: "What about payouts that bundle several orders?", a: "Grouped matching looks for orders whose fee-adjusted amounts add up to a single payout line within a tight tolerance." },
-      { q: "Which formats work?", a: "CSV, TSV and Excel .xlsx exports. Old .xls files need to be saved as .xlsx first." },
+      { q: "Which formats work?", a: "CSV, TSV, Excel .xlsx and .xls, and OpenDocument .ods. Settlement reports with several lines per order are added up per order before matching." },
     ],
   },
   {

@@ -25,8 +25,19 @@ export default function Privacy() {
         <li>Your files and results live only in the browser tab&apos;s memory and disappear when you close it.</li>
         <li>Saved recipes are stored in this browser&apos;s local storage. A recipe contains column names and settings, never row data. Clearing site data removes them.</li>
         <li>There are no cookies, no accounts and no analytics on this site.</li>
-        <li>The Excel report you download is created on your device.</li>
+        <li>The reports you download (Excel or CSV) are created on your device.</li>
+        <li>So that the site opens offline, your browser keeps a copy of the site&apos;s own files (pages, code, icons and the sample files). It never stores your files or results there.</li>
       </ul>
+
+      <h2 className="mt-8 text-xl font-semibold">Enforced by your browser, not just promised</h2>
+      <p className="mt-3 text-muted">
+        Every page carries a Content-Security-Policy that allows connections only to this site itself (<code className="text-fg">connect-src &apos;self&apos;</code>). Your browser
+        refuses any attempt by code on the page, including a bug or a compromised library, to send data to another server, and blocks images, frames and forms that could carry
+        it out. You can see the policy in the page source or in your browser&apos;s developer tools under Security.
+      </p>
+      <p className="mt-3 text-muted">
+        The source code is open, so anyone can check what the page does. Automated tests check on every change that no request carries file contents.
+      </p>
 
       <h2 className="mt-8 text-xl font-semibold">Why it is built this way</h2>
       <p className="mt-3 text-muted">

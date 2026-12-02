@@ -13,10 +13,11 @@ const COMPARE: { feature: string; vlookup: string; pq: string; ai: string; us: s
 
 const FAQ = [
   { q: "Is it really private?", a: "Yes. The files are read and matched by code running in your browser tab. There is no server that receives them, and the page works with your internet switched off once it has loaded. The privacy page shows how to check this yourself." },
-  { q: "Which files can I use?", a: "CSV, TSV and Excel .xlsx exports from accounting software, banks, payment gateways, marketplaces or any spreadsheet. Header rows lower down the sheet (common in bank statements) are detected automatically." },
+  { q: "Which files can I use?", a: "CSV and TSV, Excel .xlsx and old .xls, and OpenDocument .ods, as exported by accounting software, banks, payment gateways, marketplaces or any spreadsheet. Bank downloads that are really web pages or text with an .xls name work too, and header rows lower down the sheet are found automatically. PDF statements are not supported; download Excel or CSV instead." },
   { q: "How big can the files be?", a: "Tens of thousands of rows per file reconcile in seconds on a typical laptop. Very large files are limited by your browser's memory." },
   { q: "How does it decide what matches?", a: "It compares the column pairs you choose: IDs after removing formatting, amounts within your tolerance, dates within a window and names with typo-tolerant similarity. Then it pairs rows one-to-one to maximise the total score, looks for rows that add up, and sends uncertain pairs to review. Every result says why." },
-  { q: "What does it cost?", a: "Nothing while it is in beta. A paid plan for teams (shared recipes and larger files) is planned; the private, in-browser core will stay free." },
+  { q: "What does it cost?", a: "Nothing. SameSame is free and open source under the MIT licence. Everything runs in your browser, so there is no server to pay for." },
+  { q: "Does it work offline?", a: "Yes. After your first visit the site is stored by your browser, so it opens and reconciles files with no internet connection. You can also install it as an app from the browser menu." },
 ];
 
 export default function Home() {

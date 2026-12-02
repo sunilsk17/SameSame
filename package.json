@@ -1,9 +1,33 @@
 {
   "name": "samesame",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "Private, in-browser reconciliation for two messy spreadsheets.",
+  "description": "Private, in-browser reconciliation of two spreadsheets: payments and invoices, bank statements and books, payouts and orders, lists of people, two versions of a sheet.",
+  "keywords": [
+    "reconciliation",
+    "bank-reconciliation",
+    "spreadsheet",
+    "excel",
+    "csv",
+    "fuzzy-matching",
+    "privacy",
+    "offline",
+    "nextjs"
+  ],
+  "homepage": "https://github.com/sunilsk17/samesame#readme",
+  "bugs": {
+    "url": "https://github.com/sunilsk17/samesame/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sunilsk17/samesame.git"
+  },
+  "license": "MIT",
+  "author": "sunilsk17",
   "type": "module",
+  "bin": {
+    "samesame": "dist/samesame.mjs"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build && node scripts/postbuild.mjs",
@@ -14,7 +38,7 @@
     "bench": "tsx scripts/bench.ts",
     "samples": "tsx scripts/generate-samples.ts",
     "test:e2e": "playwright test",
-    "check": "npm run typecheck && npm test && npm run build && playwright test",
+    "check": "npm run typecheck && npm test && npm run build && npm run build:cli && playwright test",
     "samples:check": "tsx scripts/check-samples.ts",
     "icons": "node scripts/make-icons.mjs",
     "cli": "tsx src/cli/bin.ts",
@@ -48,8 +72,5 @@
     "tsx": "^4.23.15",
     "typescript": "^5.9.3",
     "vitest": "^5.1.0"
-  },
-  "bin": {
-    "samesame": "dist/samesame.mjs"
   }
 }

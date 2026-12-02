@@ -1,54 +1,48 @@
 # Roadmap
 
-## Status (v0.1.0)
+## Status (v0.2.0)
 
 **Built and tested:**
 
-- **Engine:** five presets, learned fee ratios, grouped matching, Hungarian assignment, explanations, deterministic results.
-- **Files:** CSV/TSV/XLSX parsing with header and delimiter detection; Excel export.
-- **Review and recipes:** keyboard review; saved recipes in `localStorage`.
-- **Site:** landing page with a live demo, seven task pages, privacy page.
-- **Tests:** 86 unit tests and 29 Playwright tests; CI on GitHub Actions.
+- **Tasks:** payments ↔ invoices, books ↔ bank (bank reconciliation), payouts ↔ orders, missing rows, lists of people, two versions.
+- **Files:** CSV/TSV, `.xlsx`, legacy `.xls`, `.ods`, and HTML or XML saved as `.xls`; header detection; net amounts from Debit/Credit columns; line items added up per ID.
+- **Engine:** references found in narrations, learned fee ratios and sign conventions, grouped matching including batch deposits, Hungarian assignment, plain-English explanations, deterministic results.
+- **Workflow:** review with bulk decisions, manual match and unmatch, undo, search, Excel and CSV export, recipes saved in the browser and shared as files, cancel and crash recovery.
+- **Trust:** Content-Security-Policy that blocks outside connections, offline use and installation, WCAG 2.1 AA checks, open source under MIT.
+- **Command-line tool** with Excel, CSV and JSON output.
+- **Tests:** 179 unit, property and accuracy tests, 50 browser tests; CI on GitHub Actions.
 
-**Not built yet (needs your accounts or decisions):**
+**Not built yet:**
 
 - Hosting and a domain (see DEPLOYMENT.md).
-- Accounts, Pro billing and synced recipes. The original spec planned Supabase (Auth + Postgres with row-level security) and a merchant-of-record provider (Paddle, Lemon Squeezy or Dodo Payments); the schema and API are in the research document. Only settings and run counts would ever be stored server-side.
-- Analytics. Privacy-respecting event counts (no file contents) are needed to measure the kill criteria below.
+- Publishing the command-line tool to npm.
+- Accounts, team sharing and synced recipes. If they are ever built, only settings and run counts would be stored on a server, never file contents.
+- Analytics. Privacy-respecting event counts (no file contents) would be needed to measure the targets below.
 
-## Validate before building more
+## Validate with real users
 
-From the research ("Risks, kill criteria and validation"):
-
-- [ ] Talk to 10 people who reconcile monthly: bookkeepers, Indian CAs, online sellers, ops staff. Ask what they reconcile, how often, how many hours it takes, which tools they use, and how they react to $12/month.
+- [ ] Talk to 10 people who reconcile monthly: bookkeepers, Indian CAs, online sellers, ops staff. Ask what they reconcile, how often, how long it takes and which tools they use.
 - [ ] Collect 5 real, anonymised file pairs and add them as golden tests next to the generated fixtures.
 - [ ] Run those pairs through the AI assistants built into Excel and through general chat assistants, and write down where each fails.
-- [ ] Check search volumes for the seven task-page queries in Keyword Planner or Ahrefs.
-- [ ] Share the deployed site in two communities (r/Bookkeeping, r/excel, CA Club India) where the rules allow.
+- [ ] Check search volumes for the task-page queries.
+- [ ] Share the site in communities where the rules allow (r/Bookkeeping, r/excel, CA Club India).
 
-**Kill or pivot thresholds, 30 days after launch:**
+**Targets 30 days after launch:** at least 300 runs a week, 20 users rerunning a recipe twice, and clearly better accuracy than AI assistants on grouped cases. If these miss, narrow to the marketplace payout auditor.
 
-- [ ] At least 300 runs a week.
-- [ ] At least 20 users rerun a recipe twice.
-- [ ] At least 10 paying customers once billing exists.
-- [ ] Clearly more accurate than AI agents on grouped cases.
-
-If these miss, narrow to the payout auditor vertical or pivot to PDF accessibility.
-
-## Next features, in order
+## Next, in order
 
 1. **Real-file golden tests:** the most valuable accuracy work.
-2. **Report presets** for Stripe, Razorpay, PayPal, Shopify, and Amazon/Flipkart India settlement files. These need column mappings and fee semantics; refunds and chargebacks as negative lines.
-3. **Learning from review:** turn accepted and rejected pairs into rules (prefix stripping, name aliases), stored in the recipe.
-4. **Accounts and Pro:** synced recipes, run history and team sharing (Supabase + merchant of record).
-5. **Very large files:** DuckDB-WASM blocking or a Tauri desktop build for files over about 1 GB.
-6. **Excel add-in / Google Sheets add-on** using the same engine package.
-7. **Open-source the engine** as a package plus a CLI (`samesame a.csv b.csv --preset payments-invoices`) for developer distribution.
+2. **Report presets** for Stripe, Razorpay, PayPal, Shopify and Amazon/Flipkart settlement files: known column mappings and fee semantics, refunds and chargebacks as negative lines.
+3. **Learning from review:** turn accepted, rejected and manual pairs into rules (prefixes, name aliases) stored in the recipe.
+4. **Many-to-many groups** (several payments for several invoices of one customer).
+5. **Very large files:** DuckDB-WASM blocking or a desktop build for files over about 1 GB.
+6. **Excel add-in / Google Sheets add-on** using the same engine.
+7. **PDF bank statements:** table extraction is a separate, hard problem; today users download Excel or CSV.
 
 ## Known limitations
 
-- Old `.xls`, `.ods` and `.numbers` files must be re-saved as `.xlsx` or `.csv`.
-- Dates in a column whose every value is ambiguous (like `03/04/2026`) default to day-first. Users can switch to month-first per pair.
-- Grouping searches at most 24 ranked candidates exhaustively, then pairs and triples among up to 400. Groups of four or more inside a very large pool can be missed.
-- Matching is in memory. Two files of a few hundred thousand rows each are fine on a laptop, but phones have less memory.
-- Recipes are per browser until accounts exist.
+- Dates in a column whose every value is ambiguous (like `03/04/2026`) default to day-first; switch per pair.
+- Grouping searches at most 24 ranked candidates exhaustively, then pairs and triples among larger pools; groups of four or more inside a very large pool can be missed.
+- Batch deposits are found when the cheques are booked within a day of each other.
+- Matching is in memory: two files of a few hundred thousand rows each are fine on a laptop, phones have less memory.
+- A meta Content-Security-Policy cannot stop a script from navigating the whole page elsewhere; the app does no such thing and the tests check its requests.

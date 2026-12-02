@@ -1,22 +1,33 @@
 # SameSame
 
+[![CI](https://github.com/sunilsk17/samesame/actions/workflows/ci.yml/badge.svg)](https://github.com/sunilsk17/samesame/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 **Two spreadsheets in. Every match, gap and mismatch out. Nothing uploaded.**
 
-SameSame reconciles two Excel or CSV files in the browser: payments against invoices, gateway payouts against orders, two lists of people, two versions of the same sheet. It handles the cases VLOOKUP can't: one payment covering several invoices, instalments, fees, typos in names and missing references. Every result comes with a plain-English reason.
+SameSame reconciles two Excel or CSV files in your browser: payments against invoices, your books against the bank statement, gateway payouts against orders, two lists of people, or two versions of the same sheet. It handles the cases VLOOKUP can't: one payment for several invoices, batch deposits, fees, typos in names, references buried in bank narrations, and settlement reports with several lines per order. Every result comes with a plain-English reason.
 
-All parsing and matching runs in a Web Worker in the user's tab. There is no backend, and the site is a static export that can be hosted anywhere.
+Everything runs on your device. The site is a static export with no backend, the browser is told to refuse connections to any other server, and after the first visit it works with no internet connection at all.
 
 ## What it does
 
-| Task (preset) | Typical files | What is special |
+| Task | Typical files | What is special |
 | --- | --- | --- |
-| Match payments to invoices | invoice list ↔ bank or gateway export | references when present, otherwise amount + date + fuzzy payer name; finds one payment for several invoices and instalments |
-| Reconcile payouts with orders | orders ↔ Stripe/Razorpay/marketplace settlement | learns the fee ratio (e.g. 97.64%) from rows matched by order ID and applies it to the rest |
-| Find missing rows | any two lists | IDs compared after removing case, spaces, punctuation and prefixes (`INV-0012` = `12`) |
-| Match two lists of people | registrations ↔ payments | typo- and word-order-tolerant names; email or phone equality is decisive |
-| Compare two versions | last month's sheet ↔ this month's | lines rows up by ID, lists every changed cell, added and removed rows |
+| **Match payments to invoices** | invoice list ↔ bank or gateway export | Invoice numbers found inside narrations (`UPI/…/INV 1024`), otherwise amount + date + fuzzy payer name; one payment for several invoices and instalments |
+| **Reconcile books with the bank** | cash book or bank ledger ↔ bank statement | Debit/Credit columns combined, opposite sign conventions learned, cheques that clear days later, batch deposits of several cheques, never pairs a receipt with a refund |
+| **Reconcile payouts with orders** | orders ↔ Stripe, Razorpay, PayPal, Amazon settlement | Learns the fee ratio (e.g. 97.64%) from rows matched by order ID; adds up settlement lines per order |
+| **Find missing rows** | any two lists | IDs compared after removing case, spaces, punctuation and prefixes (`INV-0012` = `12`) |
+| **Match two lists of people** | registrations ↔ payments | Typo- and word-order-tolerant names; email or phone equality is decisive |
+| **Compare two versions** | last month's sheet ↔ this month's | Lines rows up by ID, lists every changed cell, added and removed rows |
 
-Results land in six buckets (matched, matched with differences, grouped, needs review, only in A, only in B). Uncertain pairs can be accepted or rejected with the keyboard, the whole result exports to an Excel workbook (one tab per bucket plus a summary with a SHA-256 input fingerprint), and settings can be saved as a recipe for next month.
+Results land in six groups: matched, matched with differences, grouped (rows that add up), needs review, only in A, only in B. Then you can:
+
+- accept or reject uncertain pairs one by one (keyboard: J/K, A, R) or all at once above a confidence;
+- **match leftover rows by hand** (any number on each side, with both totals shown), **unmatch** anything, and **undo** every change;
+- search any list, then download an **Excel workbook** (one tab per group, a summary with a SHA-256 input fingerprint) or a single **CSV**;
+- save the setup as a **recipe** for next month, and share it with a colleague as a file.
+
+It reads CSV and TSV, Excel `.xlsx` and legacy `.xls`, OpenDocument `.ods`, and the "Excel" downloads that are really HTML tables or XML. See the [user guide](docs/USER-GUIDE.md).
 
 ## Quick start
 
@@ -25,73 +36,83 @@ npm install
 npm run dev          # http://localhost:3000
 ```
 
-Production build (static files in `out/`):
+Production build (static files in `out/`, including the service worker):
 
 ```bash
-npm run build && npm start   # serves out/ on http://localhost:3000
+npm run build
+npm start            # serves out/ on http://localhost:3000
 ```
 
-## Scripts
+Any static host works: Vercel, Cloudflare Pages, Netlify, GitHub Pages. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
-| Command | What it does |
-| --- | --- |
-| `npm run dev` | Next.js dev server |
-| `npm run build` | Static export to `out/` |
-| `npm start` | Serve `out/` locally (`scripts/serve.mjs`) |
-| `npm run typecheck` | TypeScript, no emit |
-| `npm test` | Vitest: unit, scenario, property-based and accuracy tests |
-| `npm run test:e2e` | Playwright against `out/` (run `npm run build` first) |
-| `npm run check` | Everything above, in CI order |
-| `npm run bench` | Accuracy and speed on generated data (`npm run bench -- 100000` for one size) |
-| `npm run samples` | Regenerate the sample files in `public/samples` |
-| `npm run samples:check` | Run every preset on its sample files and print the summary |
+### Command line
+
+The same engine runs on local files from a terminal, for scripts and scheduled jobs:
+
+```bash
+npm run cli -- invoices.xlsx bank-statement.xls --preset payments-invoices --out report.xlsx
+```
+
+`npm run build:cli` bundles it to `dist/samesame.mjs`, which needs only Node 22. Run `npm run cli -- --help` for every option (`--json`, `--recipe`, `--fail-on-unmatched`, sheets, CSV output).
 
 ## Accuracy and speed
 
-Measured with `npm run bench` on generated data with known answers. The data includes typos, swapped names, missing references, rounding differences, split and combined payments, and fees. Timings are Node on a 4-core 2.1 GHz Xeon; browsers are similar.
+Measured with `npm run bench` on generated data with known answers: typos, swapped and truncated names, missing or noisy references, Indian amount formatting, mixed date formats, split and combined payments, fees, batch deposits and refunds. Timings are Node 22 on a 4-core 2.1 GHz Xeon; browsers are similar.
 
-| Preset | Rows per file | Time | 1:1 precision | 1:1 recall | Group precision | Group recall |
+| Scenario | Rows per file | Time | 1:1 precision | 1:1 recall | Group precision | Group recall |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| payments-invoices | 20,000 | 8.1 s | 99.9% | 99.8% | 99.5% | 98.4% |
-| payouts-orders | 20,000 | 0.8 s | 99.9% | 99.9% | – | – |
-| names | 20,000 | 3.9 s | 99.7% | 99.4% | – | – |
-| versions | 20,000 | 0.1 s | 100% | 100% | – | – |
+| Payments ↔ invoices | 20,000 | 4.6 s | 99.9% | 99.9% | 99.7% | 98.9% |
+| Invoices ↔ raw bank statement | 20,000 | 10.7 s | 100% | 100% | 99.9% | 99.7% |
+| Books ↔ bank (bank reconciliation) | 20,000 | 12.8 s | 100% | 99.9% | 98.4% | 90.4% |
+| Payouts ↔ orders | 20,000 | 1.3 s | 99.9% | 99.9% | – | – |
+| Lists of people | 20,000 | 4.4 s | 99.7% | 99.3% | – | – |
+| Two versions | 20,000 | 0.2 s | 100% | 100% | – | – |
 
-The test suite enforces 1:1 precision ≥ 0.98, recall ≥ 0.95 and group precision ≥ 0.95 at 2,000 rows (`src/lib/engine/__tests__/accuracy.test.ts`). These are synthetic fixtures. Real files will differ, so collecting anonymised real pairs as golden tests is the top item in [docs/ROADMAP.md](docs/ROADMAP.md).
+The bank reconciliation row is deliberately dense (about 230 book entries a day); at 2,000 rows every group is found. The test suite enforces precision and recall floors for every scenario (`src/lib/engine/__tests__/accuracy.test.ts`). These are synthetic files: real files will be harder, which is why golden tests from real, anonymised file pairs are the top item on the [roadmap](docs/ROADMAP.md).
+
+## Privacy
+
+- No server receives file contents, results or column names. The page's Content-Security-Policy (`connect-src 'self'`) makes the browser block any request to another origin, and an end-to-end test checks it.
+- No cookies, accounts or analytics.
+- Recipes store column names and settings in the browser's `localStorage`, never row data.
+- The service worker caches the site's own files so it opens offline; it never stores your data.
+- Another end-to-end test fails if any request during a run has a body or leaves the site's origin.
 
 ## Project layout
 
 ```
 .
 ├─ src/
-│  ├─ app/                  # Next.js App Router pages (landing, /app, task pages, privacy)
-│  ├─ components/           # Reconciler (main tool), FileDrop, PairsEditor, Results, LandingDemo
+│  ├─ app/            Next.js pages: landing, /app, task pages, privacy, manifest, icons
+│  ├─ components/     Reconciler (the tool), FileDrop, PairsEditor, Results, LandingDemo
+│  ├─ cli/            command-line tool
 │  └─ lib/
-│     ├─ engine/            # pure TypeScript matching engine (no DOM) + tests
-│     ├─ io/                # CSV/XLSX parsing and Excel export + tests
-│     ├─ worker/            # Web Worker host and promise client
-│     ├─ fixtures/          # seeded data generators with ground truth, evaluation
-│     ├─ tasks.ts           # SEO task pages content
-│     ├─ samples.ts         # sample files per preset
-│     └─ recipes.ts         # saved settings in localStorage
-├─ e2e/                     # Playwright tests (desktop + mobile)
-├─ scripts/                 # bench, sample generation, static server
-├─ public/samples/          # demo files (CSV + one real .xlsx)
-└─ docs/                    # architecture, development, deployment, roadmap, research
+│     ├─ engine/      pure TypeScript matching engine (no DOM) and its tests
+│     ├─ io/          readers (CSV, xlsx, xls, ods, HTML, XML), Excel and CSV export
+│     ├─ worker/      Web Worker host and its client (cancel, crash recovery)
+│     ├─ fixtures/    seeded data generators with known answers
+│     ├─ review.ts    the user's changes to a result (decisions, manual links, undo)
+│     └─ recipes.ts   saved settings and recipe files
+├─ e2e/               Playwright tests: flows, privacy, offline, accessibility, phones
+├─ scripts/           benchmark, sample and fixture generation, post-build service worker
+├─ public/samples/    demo files for every task
+└─ docs/              user guide, architecture, development, deployment, decisions, roadmap
 ```
 
 ## Documentation
 
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): data flow and the matching algorithm in detail
-- [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md): setup, testing strategy, adding presets and task pages
-- [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md): Vercel, Cloudflare Pages, Netlify, GitHub Pages
-- [docs/ROADMAP.md](docs/ROADMAP.md): what is built, what is next (accounts, billing), validation plan
-- [docs/RESEARCH.md](docs/RESEARCH.md): why this product, and the evidence behind it
+- [User guide](docs/USER-GUIDE.md): every feature, file formats, troubleshooting
+- [Architecture](docs/ARCHITECTURE.md): data flow and the matching algorithm in detail
+- [Development](docs/DEVELOPMENT.md): setup, testing strategy, adding presets, task pages and readers
+- [Deployment](docs/DEPLOYMENT.md): Vercel, Cloudflare Pages, Netlify, GitHub Pages
+- [Decisions](docs/DECISIONS.md): why things are built the way they are
+- [Roadmap](docs/ROADMAP.md) and [changelog](CHANGELOG.md)
+- [Research](docs/RESEARCH.md): why this product, and the evidence behind it
 
-## Privacy
+## Contributing
 
-- No server receives file contents.
-- No cookies, accounts or analytics.
-- Recipes store column names and settings in `localStorage`, never row data.
-- An end-to-end test (`e2e/app.spec.ts`, "user files never leave the browser") fails if any request carries file contents.
-- Another end-to-end test checks the app still works offline once the page has loaded.
+Bug reports and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first: it lists the rules every change follows (nothing leaves the browser, the engine stays deterministic, precision never drops). Please never attach real financial files to issues.
+
+## License
+
+[MIT](LICENSE)

@@ -1,0 +1,20 @@
+name: Feature request
+description: Suggest a file format, a task or an improvement.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to reconcile?
+      description: The two files (where they come from, which columns) and what you do today.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?
+  - type: textarea
+    id: example
+    attributes:
+      label: Example rows
+      description: A few made-up rows of each file that show the case. Please no real data.
