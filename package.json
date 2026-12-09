@@ -49,15 +49,15 @@
     "node": ">=22.12"
   },
   "dependencies": {
-    "@tanstack/react-virtual": "^3.14.26",
+    "@tanstack/react-virtual": "^3.14.32",
     "fflate": "^0.8.3",
-    "next": "^16.4.5",
+    "next": "^16.5.0",
     "papaparse": "^5.7.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "read-excel-file": "^9.3.14",
+    "read-excel-file": "^9.3.24",
     "saxen": "^12.0.1",
-    "write-excel-file": "^4.1.1"
+    "write-excel-file": "^4.1.6"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
